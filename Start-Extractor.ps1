@@ -1,4 +1,4 @@
-# Start-Extractor.ps1 - entry point. Non-developers start it with Start-Extractor.cmd (double-click).
+# Start-Extractor.ps1 - entry point. Non-developers start it with "Create Timesheet.cmd" (double-click).
 #
 # Flow: choose template and pay period -> Login -> Navigate -> Extract (API) -> WriteToExcel.
 # Each step is its own module.
@@ -16,7 +16,7 @@
 
 param (
     # Log everything (DEBUG level) for this run, whatever config.json says.
-    # Start-Extractor-Debug.cmd passes this switch.
+    # "Create Timesheet (detailed log).cmd" passes this switch.
     [switch]$DebugLog,
 
     # Ask for the username and password again, even if they are saved.
@@ -44,7 +44,8 @@ if (Get-Command -Name Unblock-File -ErrorAction SilentlyContinue)
         Get-ChildItem -Path (Join-Path $PSScriptRoot $folder) -Recurse -File -ErrorAction SilentlyContinue |
             Unblock-File -ErrorAction SilentlyContinue
     }
-    Get-ChildItem -Path $PSScriptRoot -File -Filter 'Start-Extractor*' | Unblock-File -ErrorAction SilentlyContinue
+    Get-ChildItem -Path (Join-Path $PSScriptRoot '*') -File -Include 'Start-Extractor.ps1', '*.cmd' |
+        Unblock-File -ErrorAction SilentlyContinue
 }
 
 # Load order matters: each module imports the ones it needs, already loaded here.

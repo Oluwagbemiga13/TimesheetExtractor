@@ -55,7 +55,7 @@ Windows PowerShell, which the program runs on, is part of Windows.
 1. Copy the `TimesheetExtractor` folder to your computer, for example to your
    Documents folder. If you received it as a `.zip` file, right-click it and
    choose **Extract All** first.
-2. Open the folder and double-click **`Start-Extractor.cmd`**.
+2. Open the folder and double-click **`Create Timesheet.cmd`**.
 3. The first time, the program asks you for three things:
    - **Your timesheet spreadsheet.** A file window opens. Select your own
      timesheet `.xlsx` file and click **Open**. The program remembers your
@@ -82,7 +82,7 @@ click **More info** and then **Run anyway**.
 
 ## Everyday use
 
-Double-click **`Start-Extractor.cmd`** and answer the two questions.
+Double-click **`Create Timesheet.cmd`** and answer the two questions.
 
 **Which month?**
 
@@ -166,7 +166,7 @@ powershell -ExecutionPolicy Bypass -File .\Start-Extractor.ps1 [options]
 | `-DebugLog`                   | Writes a detailed log of every step (see Troubleshooting)           |
 | `-KeepBrowserOpen`            | Leaves the Edge window open at the end                              |
 
-`Start-Extractor-Debug.cmd` is a shortcut for running with `-DebugLog`.
+`Create Timesheet (detailed log).cmd` is a shortcut for running with `-DebugLog`.
 
 The program works with both Windows PowerShell 5.1 (built into Windows) and
 PowerShell 7.
@@ -254,11 +254,11 @@ message is written to the log file in the `logs` folder.
 | "The file is open in another program"               | Close the timesheet in Excel and run the program again.                    |
 | "Microsoft Edge was not found"                      | Set `browser.edgePath` in `config\config.json` to the full path of `msedge.exe`. |
 | "Edge did not open its DevTools port"               | Close any Edge window left open by an earlier run and try again. If it keeps happening, your organisation may block this kind of browser control. |
-| "Element ... not found" or "No login form found"    | The sign-in page has probably changed. Run `Start-Extractor-Debug.cmd` and send the log to whoever maintains the program. |
+| "Element ... not found" or "No login form found"    | The sign-in page has probably changed. Run `Create Timesheet (detailed log).cmd` and send the log to whoever maintains the program. |
 | "There are N rows but the template only has room for 23" | Split the period, or add rows to your spreadsheet and update `excel.lastRow`. |
 | Wrong spreadsheet used                              | Run with `-ChangeTemplate`, or delete `config\user-settings.json`.         |
 
-**Getting a detailed log.** Double-click `Start-Extractor-Debug.cmd`. The log
+**Getting a detailed log.** Double-click `Create Timesheet (detailed log).cmd`. The log
 in the `logs` folder then describes every step, including the pages visited
 and what was found on them. It does not contain your password.
 
@@ -267,28 +267,28 @@ and what was found on them. It does not contain your password.
 
 ```
 TimesheetExtractor\
-  Start-Extractor.cmd          Double-click to run
-  Start-Extractor-Debug.cmd    Same, with a detailed log
-  Start-Extractor.ps1          Main script: runs the steps in order
+  Create Timesheet.cmd                  Double-click to run
+  Create Timesheet (detailed log).cmd   Same, with a detailed log
+  Start-Extractor.ps1                   Main script: runs the steps in order
   config\
-    config.json                Settings (created on first run, not kept in Git)
-    config.json.example        Example settings
-  modules\                     The program's building blocks
-    Paths.psm1                 Finds files relative to the program folder
-    Logger.psm1                Writes the log file and coloured console output
-    Errors.psm1                Error types shared by all modules
-    Config.psm1                Reads config.json
-    UserSettings.psm1          Remembers the chosen spreadsheet; file window
-    Period.psm1                Pay period calculation and menu
-    Secret-Manager.psm1        Encrypted storage of the username and password
-    BrowserHandler.psm1        Starts and controls Microsoft Edge
-    Login.psm1                 Signs in to the app
-    Navigation.psm1            Opens the pages listed in the settings
-    Extraction.psm1            Downloads timesheet entries and project names
-    ExcelWriter.psm1           Fills in the copy of the spreadsheet
-  lib\ImportExcel\             Spreadsheet library (see below)
-  timesheets\                  Your finished timesheets (created on first run)
-  logs\                        Log files (created on first run)
+    config.json                         Settings (created on first run, not kept in Git)
+    config.json.example                 Example settings
+  modules\                              The program's building blocks
+    Paths.psm1                          Finds files relative to the program folder
+    Logger.psm1                         Writes the log file and coloured console output
+    Errors.psm1                         Error types shared by all modules
+    Config.psm1                         Reads config.json
+    UserSettings.psm1                   Remembers the chosen spreadsheet; file window
+    Period.psm1                         Pay period calculation and menu
+    Secret-Manager.psm1                 Encrypted storage of the username and password
+    BrowserHandler.psm1                 Starts and controls Microsoft Edge
+    Login.psm1                          Signs in to the app
+    Navigation.psm1                     Opens the pages listed in the settings
+    Extraction.psm1                     Downloads timesheet entries and project names
+    ExcelWriter.psm1                    Fills in the copy of the spreadsheet
+  lib\ImportExcel\                      Spreadsheet library (see below)
+  timesheets\                           Your finished timesheets (created on first run)
+  logs\                                 Log files (created on first run)
 ```
 
 ### How it works, for maintainers

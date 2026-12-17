@@ -1,5 +1,5 @@
 @echo off
-REM Same as Start-Extractor.cmd, but logs every step (DEBUG level) to the console and logs\timesheet.log.
+REM Same as "Create Timesheet.cmd", but logs every step (DEBUG level) to the console and logs\timesheet.log.
 REM -ExecutionPolicy Bypass applies to this run only and lets the script run even if it
 REM was downloaded or copied from another computer. Nothing is installed.
 setlocal
