@@ -1,0 +1,53 @@
+{
+  "app": {
+    "name": "the timesheet website"
+  },
+  "credentials": {
+    "file": "config/secret.json"
+  },
+  "browser": {
+    "edgePath": "",
+    "profileDir": "",
+    "headless": false,
+    "timeoutSec": 15
+  },
+  "login": {
+    "url": "https://svemy.online/login",
+    "usernameSelector": "",
+    "passwordSelector": "",
+    "submitSelector": "",
+    "loggedInSelector": "",
+    "errorSelector": "",
+    "timeoutSec": 60
+  },
+  "navigation": {
+    "steps": [
+      {
+        "action": "goto",
+        "url": "https://svemy.online/timesheets"
+      }
+    ]
+  },
+  "api": {
+    "baseUrl": "https://svemy.online",
+    "daysPath": "/api/proxy/timesheets/days",
+    "projectsPath": "/api/proxy/projects/get-active-projects",
+    "userId": ""
+  },
+  "period": {
+    "firstHalfEndDay": 15
+  },
+  "excel": {
+    "outputFolder": "timesheets",
+    "sheet": "Timesheet",
+    "supportSheet": "Supporting - do not delete",
+    "periodCell": "E1",
+    "firstRow": 6,
+    "lastRow": 28
+  },
+  "logging": {
+    "level": "INFO",
+    "file": "./logs/timesheet.log",
+    "console": true
+  }
+}

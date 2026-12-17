@@ -1,0 +1,32 @@
+# Files that are personal to each user or contain private data.
+# None of these may be published.
+
+# Your own settings. A fresh copy creates it from config/config.json.example.
+config/config.json
+
+# Encrypted username and password (per Windows user and computer).
+config/secret.json
+
+# Per-user choices, such as the path of your own timesheet spreadsheet.
+config/user-settings.json
+
+# Finished timesheets (personal pay data) and any other spreadsheet.
+timesheets/
+*.xlsx
+*.xls
+
+# Logs, screenshots and page copies saved for troubleshooting.
+logs/
+
+# Edge profile with the login session (only used by older versions; now in %LOCALAPPDATA%).
+browser-profile/
+
+# Local backups and data that are not part of the program.
+backup/
+data/
+
+# Editor and operating system files.
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
