@@ -5,18 +5,21 @@ company's timesheet web app with your account, downloads the hours you logged
 for a pay period, and writes them into a copy of your own timesheet spreadsheet. You no
 longer need to copy dates, times, projects and tasks by hand.
 
-It runs on Windows 10 and Windows 11, where nothing has to be downloaded or
-installed, and on a Mac, which needs PowerShell from Microsoft once (see
-[Using it on a Mac](#using-it-on-a-mac)). Microsoft Excel does not need to be
-installed.
+It runs on Windows 10 and Windows 11, where nothing has to be installed, and
+on a Mac, which needs the free PowerShell from Microsoft once. Microsoft Excel
+does not need to be installed.
+
+**New here?** Follow [Getting started on Windows](#getting-started-on-windows)
+or [Getting started on a Mac](#getting-started-on-a-mac) step by step.
 
 
 ## Contents
 
 - [What it does](#what-it-does)
 - [Requirements](#requirements)
-- [Getting started](#getting-started)
-- [Using it on a Mac](#using-it-on-a-mac)
+- [Getting started on Windows](#getting-started-on-windows)
+- [Getting started on a Mac](#getting-started-on-a-mac)
+- [Updating to a newer version](#updating-to-a-newer-version)
 - [Everyday use](#everyday-use)
 - [What gets filled in](#what-gets-filled-in)
 - [Options for advanced users](#options-for-advanced-users)
@@ -50,78 +53,161 @@ again, the previous copy is replaced, so entries never appear twice.
 The program runs on PowerShell. On Windows it is already part of the system.
 
 
-## Getting started
+## Getting started on Windows
 
-1. Copy the `TimesheetExtractor` folder to your computer, for example to your
-   Documents folder. If you received it as a `.zip` file, right-click it and
-   choose **Extract All** first.
-2. Open the folder and double-click **`Create Timesheet.cmd`**.
-3. The first time, the program asks you for three things:
-   - **Your timesheet spreadsheet.** A file window opens. Select your own
-     timesheet `.xlsx` file and click **Open**. The program remembers your
-     choice.
-   - **The pay period.** See [Everyday use](#everyday-use).
-   - **Your username and password for the timesheet app.** Type them in the
-     black window. The password is not shown while you type. They are saved
-     in encrypted form, so you do not need to type them again.
+You only do this once. It takes about five minutes.
+
+**Before you start,** have these ready:
+
+- your own timesheet spreadsheet (`.xlsx`), with your name and rates filled in
+- the email address and password you use for the timesheet app
+
+### Step 1: Download the program
+
+1. Open the link to this page in your web browser.
+2. Near the top of the page, click the green **Code** button.
+3. In the menu that opens, click **Download ZIP** (at the bottom).
+4. Your browser saves a file called `TimesheetExtractor-main.zip`, usually in
+   your **Downloads** folder.
+
+### Step 2: Unzip it
+
+1. Open your **Downloads** folder (in File Explorer, it is in the list on the
+   left).
+2. Right-click `TimesheetExtractor-main.zip` and choose **Extract All...**.
+3. Click **Browse...**, choose your **Documents** folder, and click
+   **Extract**.
+4. A folder called `TimesheetExtractor-main` opens. Keep it in Documents; this
+   is where the program and your finished timesheets will live.
+
+Do not run the program from inside the `.zip` file without extracting it: it
+will not work there.
+
+### Step 3: Start it
+
+1. In the `TimesheetExtractor-main` folder, double-click **`Create Timesheet`**
+   (the file with the gear icon; its type is "Windows Command Script"). Use the
+   one **without** "(detailed log)" in its name.
+2. Windows may warn you the first time, because the file was downloaded:
+   - A blue window **"Windows protected your PC"**: click **More info**, then
+     **Run anyway**.
+   - A window **"Open File - Security Warning"**: click **Run**.
+3. A black window opens. This is the program.
+
+### Step 4: Answer the questions (first time only)
+
+1. **Your timesheet spreadsheet.** A window opens: find your own timesheet
+   `.xlsx` file, click it, and click **Open**. The program remembers it.
+2. **Which month and pay period.** Type a number and press Enter, or just
+   press Enter to take the suggestion. See [Everyday use](#everyday-use).
+3. **Your login for the timesheet app.** Type your email address and press
+   Enter, then your password and press Enter. Nothing appears while you type
+   the password; that is normal. They are saved encrypted, so you will not be
+   asked again.
+
    If your account uses an authenticator app, the program also asks for the
-   6-digit code each time it signs in.
-4. When the program finishes, it shows a green **DONE!** message with the
-   file name and the folder it was saved in, and opens that folder with your
-   new timesheet selected (File Explorer on Windows, Finder on a Mac). For
-   example:
+   6-digit code from the app each time.
 
-   ```
-   ================================================================
-     DONE! Your timesheet is ready.
-   ================================================================
+### Step 5: Get your timesheet
 
-     Pay period : 1/12/2026 - 15/12/2026
-     Entries    : 9
-     File name  : Timesheet - Smith 1.12-15.12.xlsx
-     Saved in   : C:\Users\you\Documents\TimesheetExtractor\timesheets
-   ```
+When the program is finished, it shows a green **DONE!** message and opens
+the folder with your new timesheet already selected:
 
-   Finished timesheets are always in the `timesheets` folder inside the
-   program folder.
+```
+================================================================
+  DONE! Your timesheet is ready.
+================================================================
 
-5. Press any key to close the window.
+  Pay period : 1/12/2026 - 15/12/2026
+  Entries    : 9
+  File name  : Timesheet - Smith 1.12-15.12.xlsx
+  Saved in   : C:\Users\you\Documents\TimesheetExtractor-main\timesheets
+```
 
-If Windows shows a blue "Windows protected your PC" message the first time,
-click **More info** and then **Run anyway**.
+Double-click the file to open it, check it, and hand it in as usual. Finished
+timesheets are always in the `timesheets` folder inside the program folder.
+Press any key to close the black window.
+
+Next time, just do Step 3 and answer the pay period question.
 
 
-## Using it on a Mac
+## Getting started on a Mac
 
-The program works the same way on a Mac. The differences:
+You only do this once. It takes about ten minutes. Have your timesheet
+spreadsheet and your login for the timesheet app ready, as for Windows.
 
-1. **Install PowerShell once.** Macs do not come with it. Download the
-   installer (`.pkg`) for your Mac from Microsoft's page
+### Step 1: Install PowerShell (free, from Microsoft)
+
+Macs do not come with PowerShell, which the program needs.
+
+1. Find out which kind of Mac you have: click the **Apple menu** (top left) >
+   **About This Mac**. If it says **Chip: Apple M1, M2, M3** (or newer), you
+   have an Apple silicon Mac. If it says **Processor: Intel**, you have an
+   Intel Mac.
+2. Open Microsoft's page
    [Installing PowerShell on macOS](https://learn.microsoft.com/powershell/scripting/install/install-powershell-on-macos)
-   and open it. If you use Homebrew, `brew install --cask powershell` does the
-   same. If PowerShell is missing, the program tells you and opens that page.
-2. **Start it with `Create Timesheet.command`** instead of the `.cmd` file. It
-   opens in the Terminal app.
-3. **The first time only**, macOS may say the file "cannot be opened" or is
-   from an "unidentified developer", because it was downloaded. Right-click
-   (or Control-click) the file, choose **Open**, and confirm with **Open**. If
-   there is no Open button, go to **System Settings > Privacy & Security**,
-   scroll down and click **Open Anyway** next to the message about the file.
-   After the first run, the program removes the "downloaded" mark from its own
-   files, so this is not asked again.
-4. **Your spreadsheet** is chosen in the usual Finder window.
-5. **Your username and password** are saved in your Mac's **Keychain** (the
-   same place Safari keeps passwords), not in a file. You can see or delete
-   them in the Keychain Access app under the name `TimesheetExtractor`.
+   and download the installer (`.pkg` file) for your kind of Mac: **arm64**
+   for Apple silicon, **x64** for Intel.
+3. Open the downloaded `.pkg` file and click through the installer
+   (**Continue**, **Install**, then your Mac password).
 
-If double-clicking says "you do not have appropriate access privileges", the
-file lost its "executable" mark (this can happen when it is copied through a
-Windows computer or some cloud folders). Open Terminal, type `chmod +x ` (with
-a space at the end), drag both `.command` files into the Terminal window,
-press Return, and try again.
+If you use Homebrew, `brew install --cask powershell` does the same.
 
-Paths look different on a Mac: the finished timesheet is shown as, for
-example, `/Users/you/Documents/TimesheetExtractor/timesheets/...`.
+### Step 2: Download the program
+
+1. Open the link to this page in Safari (or any browser).
+2. Click the green **Code** button, then **Download ZIP**.
+3. Safari unzips it for you: a folder called `TimesheetExtractor-main` appears
+   in your **Downloads** folder. (If you see a `.zip` file instead,
+   double-click it.)
+4. Drag the `TimesheetExtractor-main` folder into your **Documents** folder.
+
+### Step 3: Start it
+
+1. In the `TimesheetExtractor-main` folder, double-click
+   **`Create Timesheet.command`**. Use the one **without** "(detailed log)"
+   in its name.
+2. The first time, macOS blocks it because it was downloaded from the
+   internet. It says the file "cannot be opened" or "could not be verified".
+   Click **Done** (or **OK**), then:
+   - Open **System Settings** > **Privacy & Security**.
+   - Scroll down to **Security**. Next to the message about
+     "Create Timesheet.command", click **Open Anyway**.
+   - Confirm with **Open Anyway** again and your Mac password.
+
+   On older macOS versions you can instead right-click (or Control-click)
+   the file, choose **Open**, and click **Open**.
+3. A Terminal window opens. This is the program. From now on, the program
+   removes the "downloaded" mark from its own files, so macOS does not ask
+   again.
+
+### Step 4 and 5: Answer the questions and get your timesheet
+
+The same as on Windows (see above), with two differences:
+
+- Your spreadsheet is chosen in the usual Finder window.
+- Your email and password are saved in your Mac's **Keychain** (where Safari
+  keeps passwords), under the name `TimesheetExtractor`.
+
+At the end, a Finder window opens with your new timesheet selected. It is in
+the `timesheets` folder inside `TimesheetExtractor-main`.
+
+**If double-clicking says "you do not have appropriate access privileges":**
+the file lost its "can be run" mark. Open the **Terminal** app, type
+`chmod +x ` (with a space at the end), drag both `.command` files from the
+Finder into the Terminal window, press Return, and double-click again.
+
+
+## Updating to a newer version
+
+1. Download and unzip the new version as in Step 1 and 2 above.
+2. From the `config` folder of your old copy, copy these files into the
+   `config` folder of the new copy (those that exist):
+   `user-settings.json` (which spreadsheet you use) and, on Windows,
+   `secret.json` (your saved login). If you skip this, the program simply
+   asks for them again.
+3. Move your old `timesheets` folder into the new copy if you want to keep
+   your finished timesheets in one place, then delete the old copy.
 
 
 ## Everyday use
@@ -245,10 +331,12 @@ Your personal choices (which spreadsheet you use) are kept separately in
 
 ## Sharing with colleagues
 
-The folder can be copied to other people. Each person makes their own choices
-and signs in with their own account the first time they run it.
+The easiest way is to send colleagues the link to this GitHub page. They
+follow [Getting started on Windows](#getting-started-on-windows) or
+[Getting started on a Mac](#getting-started-on-a-mac), and each person signs
+in with their own account the first time they run it.
 
-Before sharing, remove these personal files and folders if they exist:
+You can also copy your own folder to someone. Before sharing it that way, remove these personal files and folders if they exist:
 
 | Remove                         | Why                                                   |
 |--------------------------------|-------------------------------------------------------|
@@ -296,9 +384,9 @@ message is written to the log file in the `logs` folder.
 | "The file is open in another program"               | Close the timesheet in Excel and run the program again.                    |
 | "There are N rows but the template only has room for 23" | Split the period, or add rows to your spreadsheet and update `excel.lastRow`. |
 | Wrong spreadsheet used                              | Run with `-ChangeTemplate`, or delete `config\user-settings.json`.         |
-| Mac: "PowerShell 7 is not installed"                | Install it once, see [Using it on a Mac](#using-it-on-a-mac).              |
+| Mac: "PowerShell 7 is not installed"                | Install it once, see [Getting started on a Mac](#getting-started-on-a-mac).              |
 | Mac: "cannot be opened" or "unidentified developer" | Right-click the file and choose **Open**, or use **Open Anyway** in System Settings > Privacy & Security. |
-| Mac: "you do not have appropriate access privileges" | Run `chmod +x` on the `.command` files, see [Using it on a Mac](#using-it-on-a-mac). |
+| Mac: "you do not have appropriate access privileges" | Run `chmod +x` on the `.command` files, see [Getting started on a Mac](#getting-started-on-a-mac). |
 | Mac: a Keychain window asks for permission          | Click **Always Allow**, so the program can read the saved login next time. |
 
 **Getting a detailed log.** Double-click `Create Timesheet (detailed log).cmd`
