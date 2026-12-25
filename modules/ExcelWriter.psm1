@@ -136,6 +136,54 @@ function Resolve-ProjectListName
     return $null
 }
 
+function Add-ProjectListEntry
+{
+    # Writes a name into the first empty cell of the template's project list (the source of
+    # the project dropdown), with the same formatting as the entry above it. When the list is
+    # full, it grows by one row and the dropdown's range is widened to include it.
+    # Returns the (possibly new) last row of the list.
+    param (
+        $Support,
+        $Sheet,
+        [string]$Column,
+        [int]$FirstRow,
+        [int]$LastRow,
+        [string]$Name
+    )
+    $target = $null
+    for ($p = $FirstRow; $p -le $LastRow; $p++)
+    {
+        if (-not $Support.Cells["$Column$p"].Text)
+        {
+            $target = $p
+            break
+        }
+    }
+    if ($null -eq $target)
+    {
+        $target = $LastRow + 1
+        $oldRange = "`$$Column`$$FirstRow`:`$$Column`$$LastRow"
+        $newRange = "`$$Column`$$FirstRow`:`$$Column`$$target"
+        foreach ($validation in $Sheet.DataValidations)
+        {
+            if ($validation.Formula -and $validation.Formula.ExcelFormula -and $validation.Formula.ExcelFormula.Contains($oldRange))
+            {
+                $validation.Formula.ExcelFormula = $validation.Formula.ExcelFormula.Replace($oldRange, $newRange)
+            }
+        }
+        $LastRow = $target
+        Write-Log -Message "Project list was full; extended it to row $target." -Level "DEBUG"
+    }
+    $cell = $Support.Cells["$Column$target"]
+    if ($target -gt $FirstRow)
+    {
+        # Same font, fill and borders as the existing entries.
+        $cell.StyleID = $Support.Cells["$Column$( $target - 1 )"].StyleID
+    }
+    $cell.Value = $Name
+    return $LastRow
+}
+
 function Test-FileUnlocked
 {
     # Throws a clear message when another program (usually Excel) has the file open.
@@ -168,8 +216,9 @@ function Write-TimesheetExcel
     .DESCRIPTION
     Clears the data rows of the copy, writes one row per entry (date, start,
     end, lunch, hours formula, project, scope, rate, LOA) and the period cell.
-    Name, rates and the totals row are left as they are. Project names that
-    are not in the template's dropdown list are added to it.
+    Name, rates, the totals row, formatting and dropdowns are left as they are.
+    All active project names from the app that are not yet in the template's
+    project list (the source of the project dropdown) are added to it.
 
     .PARAMETER TemplatePath
     The user's template.
@@ -285,6 +334,28 @@ function Write-TimesheetExcel
             }
         }
 
+        # Add every active project from the app to the dropdown list, so projects can also be
+        # picked by hand later. Names that already match an entry (see Resolve-ProjectListName)
+        # are not added twice; existing entries keep their order and spelling.
+        if ($support)
+        {
+            $added = 0
+            foreach ($apiName in @($ProjectNames.Values | Where-Object { $_ } | Sort-Object -Unique))
+            {
+                if (-not (Resolve-ProjectListName -ApiName $apiName -ListNames $listNames))
+                {
+                    $projectLastRow = Add-ProjectListEntry -Support $support -Sheet $sheet -Column $projectColumn -FirstRow $projectFirstRow -LastRow $projectLastRow -Name $apiName
+                    $listNames += $apiName
+                    $added++
+                }
+            }
+            Write-Log -Message "Project list: $( $listNames.Count ) entries, $added added from the app." -Level "INFO"
+        }
+        else
+        {
+            Write-Log -Message "The template has no sheet named '$supportSheetName'; the project list was not updated." -Level "WARN"
+        }
+
         # Clear old data rows (values only; formats and dropdowns stay).
         for ($r = $firstRow; $r -le $lastRow; $r++)
         {
@@ -312,18 +383,11 @@ function Write-TimesheetExcel
             $projectName = Resolve-ProjectListName -ApiName $apiName -ListNames $listNames
             if (-not $projectName)
             {
+                # Only happens for a project the app no longer lists as active.
                 $projectName = $apiName
-                if ($support -and $listNames.Count -lt ($projectLastRow - $projectFirstRow + 1))
+                if ($support)
                 {
-                    # Put it in the first empty cell of the list so the dropdown offers it too.
-                    for ($p = $projectFirstRow; $p -le $projectLastRow; $p++)
-                    {
-                        if (-not $support.Cells["$projectColumn$p"].Text)
-                        {
-                            $support.Cells["$projectColumn$p"].Value = $projectName
-                            break
-                        }
-                    }
+                    $projectLastRow = Add-ProjectListEntry -Support $support -Sheet $sheet -Column $projectColumn -FirstRow $projectFirstRow -LastRow $projectLastRow -Name $projectName
                     $listNames += $projectName
                     Write-Log -Message "Added project '$projectName' to the template's project list." -Level "INFO"
                 }

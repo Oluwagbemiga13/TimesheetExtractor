@@ -134,12 +134,15 @@ For every block of work logged in the timesheet app, one row is added:
 | LOA    | Yes or No (working out of town)                              |
 
 The pay period dates are written next to **Period** at the top. Your name,
-rates and the totals row stay as they are in your spreadsheet.
+rates and the totals row stay as they are in your spreadsheet, and so do its
+formatting and its dropdown lists (project, rate and LOA).
 
 Points to check before you hand the timesheet in:
 
-- **Projects.** If a project is not yet in your spreadsheet's project list, it
-  is added to the list automatically.
+- **Projects.** Every active project in the app is added to the project list
+  on the "Supporting - do not delete" sheet, so it can also be picked from the
+  Project dropdown. Projects already on the list keep their spelling and are
+  not added twice.
 - **Travel time** is not included. It is not part of the timesheet.
 - **Time zones.** Times are shown as recorded in the app, in Alberta time. If
   you worked in another province, check those days and correct the times if
