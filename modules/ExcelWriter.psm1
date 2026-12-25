@@ -217,8 +217,8 @@ function Write-TimesheetExcel
     Clears the data rows of the copy, writes one row per entry (date, start,
     end, lunch, hours formula, project, scope, rate, LOA) and the period cell.
     Name, rates, the totals row, formatting and dropdowns are left as they are.
-    All active project names from the app that are not yet in the template's
-    project list (the source of the project dropdown) are added to it.
+    Projects used in this pay period that are not yet in the template's project
+    list (the source of the project dropdown) are added to it.
 
     .PARAMETER TemplatePath
     The user's template.
@@ -334,28 +334,6 @@ function Write-TimesheetExcel
             }
         }
 
-        # Add every active project from the app to the dropdown list, so projects can also be
-        # picked by hand later. Names that already match an entry (see Resolve-ProjectListName)
-        # are not added twice; existing entries keep their order and spelling.
-        if ($support)
-        {
-            $added = 0
-            foreach ($apiName in @($ProjectNames.Values | Where-Object { $_ } | Sort-Object -Unique))
-            {
-                if (-not (Resolve-ProjectListName -ApiName $apiName -ListNames $listNames))
-                {
-                    $projectLastRow = Add-ProjectListEntry -Support $support -Sheet $sheet -Column $projectColumn -FirstRow $projectFirstRow -LastRow $projectLastRow -Name $apiName
-                    $listNames += $apiName
-                    $added++
-                }
-            }
-            Write-Log -Message "Project list: $( $listNames.Count ) entries, $added added from the app." -Level "INFO"
-        }
-        else
-        {
-            Write-Log -Message "The template has no sheet named '$supportSheetName'; the project list was not updated." -Level "WARN"
-        }
-
         # Clear old data rows (values only; formats and dropdowns stay).
         for ($r = $firstRow; $r -le $lastRow; $r++)
         {
@@ -383,7 +361,7 @@ function Write-TimesheetExcel
             $projectName = Resolve-ProjectListName -ApiName $apiName -ListNames $listNames
             if (-not $projectName)
             {
-                # Only happens for a project the app no longer lists as active.
+                # Not on the list yet: add it, so the dropdown offers it too.
                 $projectName = $apiName
                 if ($support)
                 {

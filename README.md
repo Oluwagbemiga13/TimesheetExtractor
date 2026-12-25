@@ -29,12 +29,10 @@ to be installed, and nothing has to be downloaded or installed to use it.
 
 1. Asks which pay period you want: the first half of a month (1st to 15th) or
    the second half (16th to the last day).
-2. Opens Microsoft Edge in a separate window and signs in to the timesheet app.
-   Your own Edge windows, bookmarks and passwords are not touched.
+2. Signs in to the timesheet app in the background. No browser window opens.
 3. Downloads your timesheet entries for that period directly from the app.
 4. Makes a copy of your timesheet spreadsheet, fills in one row for each
    entry, and saves it in the `timesheets` folder.
-5. Closes the browser window.
 
 Your original spreadsheet is never changed. If you run the same pay period
 again, the previous copy is replaced, so entries never appear twice.
@@ -43,7 +41,6 @@ again, the previous copy is replaced, so entries never appear twice.
 ## Requirements
 
 - Windows 10 or Windows 11
-- Microsoft Edge (installed on every Windows 10 and 11 computer)
 - An account for the timesheet web app
 - Your own timesheet spreadsheet (`.xlsx`), with your name and rates filled in
 
@@ -64,9 +61,9 @@ Windows PowerShell, which the program runs on, is part of Windows.
    - **Your username and password for the timesheet app.** Type them in the black window. The
      password is not shown while you type. They are saved in encrypted form,
      so you do not need to type them again.
-4. An Edge window opens, signs in and closes again by itself. Do not close it
-   while the program is working.
-5. When the program finishes, it shows where your new timesheet was saved, for
+   If your account uses an authenticator app, the program also asks for the
+   6-digit code each time it signs in.
+4. When the program finishes, it shows where your new timesheet was saved, for
    example:
 
    ```
@@ -74,7 +71,7 @@ Windows PowerShell, which the program runs on, is part of Windows.
      C:\Users\you\Documents\TimesheetExtractor\timesheets\Timesheet - Smith 1.12-15.12.xlsx
    ```
 
-6. Press any key to close the window.
+5. Press any key to close the window.
 
 If Windows shows a blue "Windows protected your PC" message the first time,
 click **More info** and then **Run anyway**.
@@ -139,10 +136,10 @@ formatting and its dropdown lists (project, rate and LOA).
 
 Points to check before you hand the timesheet in:
 
-- **Projects.** Every active project in the app is added to the project list
-  on the "Supporting - do not delete" sheet, so it can also be picked from the
-  Project dropdown. Projects already on the list keep their spelling and are
-  not added twice.
+- **Projects.** If a project you worked on in this pay period is not yet in
+  the project list on the "Supporting - do not delete" sheet, it is added
+  there, so the Project dropdown offers it too. Projects already on the list
+  keep their spelling and are not added twice.
 - **Travel time** is not included. It is not part of the timesheet.
 - **Time zones.** Times are shown as recorded in the app, in Alberta time. If
   you worked in another province, check those days and correct the times if
@@ -167,9 +164,17 @@ powershell -ExecutionPolicy Bypass -File .\Start-Extractor.ps1 [options]
 | `-ChangeTemplate`             | Asks for the timesheet spreadsheet again                            |
 | `-ResetCredentials`           | Asks for the username and password again                            |
 | `-DebugLog`                   | Writes a detailed log of every step (see Troubleshooting)           |
-| `-KeepBrowserOpen`            | Leaves the Edge window open at the end                              |
+| `-UseBrowser`                 | Signs in through a Microsoft Edge window instead (see below)        |
+| `-KeepBrowserOpen`            | With `-UseBrowser`: leaves the Edge window open at the end          |
 
 `Create Timesheet (detailed log).cmd` is a shortcut for running with `-DebugLog`.
+
+**Browser mode.** Normally the program signs in with plain web requests, the
+same ones the app's sign-in page sends. If the app's sign-in changes and that
+stops working, `-UseBrowser` (or `"mode": "browser"` under `login` in
+`config\config.json`) signs in through a separate Microsoft Edge window
+instead, as earlier versions did. Your own Edge windows, bookmarks and
+passwords are not touched.
 
 The program works with both Windows PowerShell 5.1 (built into Windows) and
 PowerShell 7.
@@ -182,18 +187,20 @@ with Notepad. Most people never need to change it.
 
 | Setting                          | Meaning                                                                 |
 |----------------------------------|-------------------------------------------------------------------------|
-| `login.url`                      | Address of the sign-in page                                             |
-| `login.timeoutSec`               | How long to wait for sign-in to finish, in seconds                      |
-| `login.usernameSelector`, ...    | Only needed if the sign-in page changes and is no longer recognised     |
-| `navigation.steps`               | Pages to open after signing in                                          |
+| `login.mode`                     | `direct` (default, no browser) or `browser` (sign in through Edge)      |
+| `login.url`                      | Address of the sign-in page (browser mode)                              |
+| `login.timeoutSec`               | Browser mode: how long to wait for sign-in to finish, in seconds        |
+| `login.usernameSelector`, ...    | Browser mode: only needed if the sign-in page is no longer recognised   |
+| `navigation.steps`               | Browser mode: pages to open after signing in                            |
 | `api.baseUrl`                    | Address of the timesheet app                                            |
 | `api.userId`                     | Your user number; leave empty to detect it automatically                |
 | `period.firstHalfEndDay`         | Last day of the first pay period (15)                                   |
 | `excel.outputFolder`             | Folder for finished timesheets (`timesheets`)                           |
 | `excel.sheet`, `excel.firstRow`, `excel.lastRow` | Where in the spreadsheet the entries go                 |
-| `browser.headless`               | `true` runs Edge without a visible window                               |
-| `browser.edgePath`               | Full path to Edge, only if it is installed in an unusual place          |
-| `browser.profileDir`             | Where Edge keeps its sign-in data; empty means your own user folder     |
+| `browser.timeoutSec`             | How long to wait for the app to answer, in seconds (at least 30 are used without a browser) |
+| `browser.headless`               | Browser mode: `true` runs Edge without a visible window                 |
+| `browser.edgePath`               | Browser mode: full path to Edge, only if it is in an unusual place      |
+| `browser.profileDir`             | Browser mode: where Edge keeps its sign-in data; empty means your user folder |
 | `logging.level`                  | `INFO` for normal use, `DEBUG` for a detailed log                       |
 
 Your personal choices (which spreadsheet you use) are kept separately in
@@ -230,18 +237,18 @@ the web app's addresses, and carries on as normal. No setup is needed.
 - **Password.** Your username and password are stored in `config\secret.json`,
   encrypted with Windows' built-in data protection. Only your Windows account
   on your computer can decrypt them. They are never written to the logs.
-- **Sign-in session.** Edge keeps the app's sign-in cookie in a separate Edge
-  profile under your Windows user folder
-  (`%LOCALAPPDATA%\TimesheetExtractor\browser-profile`), not in the program
-  folder. Next time, the program can often skip signing in. To sign out
-  completely, delete that folder.
-- **Browser control.** While the program runs, it controls its own Edge window
-  through a connection that is only reachable from your own computer. The
-  window is closed at the end.
+- **Sign-in session.** The program signs in over an encrypted (HTTPS)
+  connection each time it runs. The session is kept in memory only and is
+  gone when the program closes; nothing about it is saved to disk.
+- **Browser mode.** Only when browser mode is used, Edge keeps the app's
+  sign-in cookie in a separate Edge profile under your Windows user folder
+  (`%LOCALAPPDATA%\TimesheetExtractor\browser-profile`). To sign out
+  completely, delete that folder. The program controls that Edge window
+  through a connection that is only reachable from your own computer.
 - **Your data stays on your computer.** The program only talks to the timesheet
   app. Timesheets, logs and settings are saved locally.
-- **Troubleshooting files.** If something goes wrong, a screenshot and a copy
-  of the web page are saved in `logs\diagnostics`. Password fields are removed
+- **Troubleshooting files.** If something goes wrong in browser mode, a
+  screenshot and a copy of the web page are saved in `logs\diagnostics`. Password fields are removed
   from the saved page, but the files can still show personal information.
   Delete them when no longer needed.
 
@@ -253,17 +260,20 @@ message is written to the log file in the `logs` folder.
 
 | Message or problem                                  | What to do                                                                 |
 |-----------------------------------------------------|----------------------------------------------------------------------------|
-| "Login failed" or "The site rejected the login"     | Answer `Y` when asked, and type your username and password again.          |
+| "The site rejected the username or password"        | Answer `Y` when asked, and type your username and password again.          |
+| "Too many sign-in attempts"                         | Wait 15 minutes before trying again, or reset your password on the website. |
+| "Could not reach ..."                               | Check the internet connection. On a company network, a proxy or firewall may block the program; try `-UseBrowser`. |
+| "The site did not return a sign-in token" or the sign-in stops working after an app update | The app's sign-in has probably changed. Run with `-UseBrowser`, and send the detailed log to whoever maintains the program. |
 | "The file is open in another program"               | Close the timesheet in Excel and run the program again.                    |
-| "Microsoft Edge was not found"                      | Set `browser.edgePath` in `config\config.json` to the full path of `msedge.exe`. |
+| "Microsoft Edge was not found" (browser mode)       | Set `browser.edgePath` in `config\config.json` to the full path of `msedge.exe`. |
 | "Edge did not open its DevTools port"               | Close any Edge window left open by an earlier run and try again. If it keeps happening, your organisation may block this kind of browser control. |
-| "Element ... not found" or "No login form found"    | The sign-in page has probably changed. Run `Create Timesheet (detailed log).cmd` and send the log to whoever maintains the program. |
+| "Element ... not found" or "No login form found" (browser mode) | The sign-in page has probably changed. Run `Create Timesheet (detailed log).cmd` and send the log to whoever maintains the program. |
 | "There are N rows but the template only has room for 23" | Split the period, or add rows to your spreadsheet and update `excel.lastRow`. |
 | Wrong spreadsheet used                              | Run with `-ChangeTemplate`, or delete `config\user-settings.json`.         |
 
 **Getting a detailed log.** Double-click `Create Timesheet (detailed log).cmd`. The log
-in the `logs` folder then describes every step, including the pages visited
-and what was found on them. It does not contain your password.
+in the `logs` folder then describes every step, including the addresses the
+program contacted and what they answered. It does not contain your password.
 
 
 ## Folder contents
@@ -284,9 +294,10 @@ TimesheetExtractor\
     UserSettings.psm1                   Remembers the chosen spreadsheet; file window
     Period.psm1                         Pay period calculation and menu
     Secret-Manager.psm1                 Encrypted storage of the username and password
-    BrowserHandler.psm1                 Starts and controls Microsoft Edge
-    Login.psm1                          Signs in to the app
-    Navigation.psm1                     Opens the pages listed in the settings
+    WebSession.psm1                     Signs in and calls the app without a browser
+    BrowserHandler.psm1                 Browser mode: starts and controls Microsoft Edge
+    Login.psm1                          Browser mode: signs in through Edge
+    Navigation.psm1                     Browser mode: opens the pages listed in the settings
     Extraction.psm1                     Downloads timesheet entries and project names
     ExcelWriter.psm1                    Fills in the copy of the spreadsheet
   lib\ImportExcel\                      Spreadsheet library (see below)
@@ -296,14 +307,21 @@ TimesheetExtractor\
 
 ### How it works, for maintainers
 
-- The browser is controlled through Edge's built-in remote debugging interface
-  (Chrome DevTools Protocol) over a local WebSocket, using only .NET classes
-  that ship with Windows. There is no Selenium and no driver to keep in step
-  with Edge updates.
+- Sign-in follows the steps of the app's own sign-in page, which uses the
+  NextAuth library: `GET /api/auth/csrf` for a form token, then
+  `POST /api/auth/callback/credentials` with the email, password and token
+  (and `/api/auth/callback/totp` for an authenticator code). The signed-in
+  user, including the user id, comes from `GET /api/auth/session`. Requests
+  use `System.Net.Http.HttpClient`, which ships with Windows, with an
+  in-memory cookie store.
 - Timesheet data is read from the app's JSON API
-  (`/api/proxy/timesheets/days`), called from inside the signed-in browser tab
-  so that the browser's own session is used. Project names come from
+  (`/api/proxy/timesheets/days`). Project names come from
   `/api/proxy/projects/get-active-projects`.
+- Browser mode controls Edge through its built-in remote debugging interface
+  (Chrome DevTools Protocol) over a local WebSocket, again using only .NET
+  classes that ship with Windows, and makes the same API calls from inside
+  the signed-in tab. There is no Selenium and no driver to keep in step with
+  Edge updates.
 - Spreadsheets are written with the bundled ImportExcel module, which works
   without Excel.
 - Modules load each other with `Import-Module` and `$PSScriptRoot`, which

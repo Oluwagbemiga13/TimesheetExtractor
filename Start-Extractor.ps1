@@ -22,7 +22,11 @@ param (
     # Ask for the username and password again, even if they are saved.
     [switch]$ResetCredentials,
 
-    # Leave Edge open at the end (handy while working out selectors and the click path).
+    # Sign in through a visible Edge window instead of plain web requests (the old way; also
+    # set by "login": { "mode": "browser" } in config.json). Useful if the site's sign-in changes.
+    [switch]$UseBrowser,
+
+    # Browser mode only: leave Edge open at the end (handy while working out selectors).
     [switch]$KeepBrowserOpen,
 
     # Choose the Excel template again instead of using the saved one.
@@ -49,7 +53,7 @@ if (Get-Command -Name Unblock-File -ErrorAction SilentlyContinue)
 }
 
 # Load order matters: each module imports the ones it needs, already loaded here.
-foreach ($moduleName in @('Paths', 'Logger', 'Errors', 'Config', 'UserSettings', 'Period', 'Secret-Manager', 'BrowserHandler', 'Login', 'Navigation', 'Extraction', 'ExcelWriter'))
+foreach ($moduleName in @('Paths', 'Logger', 'Errors', 'Config', 'UserSettings', 'Period', 'Secret-Manager', 'BrowserHandler', 'Login', 'Navigation', 'WebSession', 'Extraction', 'ExcelWriter'))
 {
     Import-Module (Join-Path (Join-Path $PSScriptRoot "modules") "$moduleName.psm1") -Force
 }
@@ -58,6 +62,8 @@ foreach ($moduleName in @('Paths', 'Logger', 'Errors', 'Config', 'UserSettings',
 $ErrorActionPreference = 'Stop'
 
 $exitCode = 0
+$browserMode = $false
+$web = $null
 try
 {
     if ($DebugLog)
@@ -111,51 +117,105 @@ try
 
     $credentials = Import-Credentials -RelativeFilePath $secretFile -Purpose $appName -New:$ResetCredentials
 
-    Start-Browser -Config $config.browser
+    # Default: plain HTTPS requests, no browser window. Browser mode is the fallback.
+    $browserMode = [bool]$UseBrowser
+    if ($config.login -and $config.login.mode -eq 'browser')
+    {
+        $browserMode = $true
+    }
+    Write-Log -Message "Sign-in mode: $( if ($browserMode) { 'browser (Edge)' } else { 'direct (no browser)' } )" -Level "DEBUG"
+
+    $sessionInfo = $null
+    if ($browserMode)
+    {
+        Start-Browser -Config $config.browser
+    }
+    else
+    {
+        $baseUrl = $null
+        if ($config.api -and $config.api.baseUrl)
+        {
+            $baseUrl = $config.api.baseUrl
+        }
+        if (-not $baseUrl)
+        {
+            throw "api.baseUrl is missing in config.json (the website's address, e.g. https://timesheets.example.com)."
+        }
+        $timeoutSec = 30
+        if ($config.browser -and $config.browser.timeoutSec)
+        {
+            $timeoutSec = [Math]::Max(30, [int]$config.browser.timeoutSec)
+        }
+        $web = New-WebSession -BaseUrl $baseUrl -TimeoutSec $timeoutSec
+    }
 
     # --- 1. Login. On a rejected login, offer to type the credentials again once. ---
-    try
+    $loginAttempt = 0
+    while ($true)
     {
-        Invoke-Login -Credentials $credentials -Config $config
-    }
-    catch [TimesheetExtractor.LoginFailedException]
-    {
-        $loginError = $_
-        Write-Log -Message $loginError.Exception.Message -Level "ERROR"
-        Save-BrowserDiagnostic -Name "login-failed"
-        $answer = "n"
+        $loginAttempt++
         try
         {
-            $answer = Read-Host "Login failed. Enter username and password again? (Y/N)"
+            if ($browserMode)
+            {
+                Invoke-Login -Credentials $credentials -Config $config
+            }
+            else
+            {
+                $sessionInfo = Invoke-WebLogin -Session $web -Credentials $credentials
+            }
+            break
         }
-        catch
+        catch [TimesheetExtractor.LoginFailedException]
         {
-            # No console to ask on, e.g. started by a scheduled task: just report the failure.
-            Write-Log -Message "Cannot ask for new credentials here (non-interactive run)." -Level "WARN"
+            $loginError = $_
+            Write-Log -Message $loginError.Exception.Message -Level "ERROR"
+            if ($browserMode)
+            {
+                Save-BrowserDiagnostic -Name "login-failed"
+            }
+            # Only offer new credentials when the password itself was rejected, and only once
+            # (repeated attempts can lock the account for 15 minutes).
+            if ($loginAttempt -gt 1 -or $loginError.Exception.Message -notmatch 'username or password|rejected')
+            {
+                throw $loginError
+            }
+            $answer = "n"
+            try
+            {
+                $answer = Read-Host "Login failed. Enter username and password again? (Y/N)"
+            }
+            catch
+            {
+                # No console to ask on, e.g. started by a scheduled task: just report the failure.
+                Write-Log -Message "Cannot ask for new credentials here (non-interactive run)." -Level "WARN"
+            }
+            if ($answer -notmatch '^(y|yes)$')
+            {
+                throw $loginError
+            }
+            $credentials = Import-Credentials -RelativeFilePath $secretFile -Purpose $appName -New
         }
-        if ($answer -notmatch '^(y|yes)$')
-        {
-            throw $loginError
-        }
-        $credentials = Import-Credentials -RelativeFilePath $secretFile -Purpose $appName -New
-        Invoke-Login -Credentials $credentials -Config $config
     }
 
-    # --- 2. Navigate to the timesheet page (its own API calls tell us the user id). ---
-    $steps = @($config.navigation.steps | Where-Object { $_ })
-    if ($steps.Count -gt 0)
+    # --- 2. Browser mode: open the timesheet page (its own API calls tell us the user id). ---
+    if ($browserMode)
     {
-        Invoke-NavigateToTimesheet -Config $config
-    }
-    foreach ($request in @(Get-BrowserJsonRequest | Sort-Object -Property Url -Unique))
-    {
-        Write-Log -Message "JSON response seen: $( $request.Status ) $( $request.Url )" -Level "DEBUG"
+        $steps = @($config.navigation.steps | Where-Object { $_ })
+        if ($steps.Count -gt 0)
+        {
+            Invoke-NavigateToTimesheet -Config $config
+        }
+        foreach ($request in @(Get-BrowserJsonRequest | Sort-Object -Property Url -Unique))
+        {
+            Write-Log -Message "JSON response seen: $( $request.Status ) $( $request.Url )" -Level "DEBUG"
+        }
     }
 
     # --- 3. Extract: timesheet days and project names from the API. ---
-    $days = Get-TimesheetDay -Period $period -Config $config
+    $days = Get-TimesheetDay -Period $period -Config $config -Session $web -SessionInfo $sessionInfo
     $rows = ConvertTo-TimesheetRow -Days $days
-    $projectNames = Get-ProjectName -Config $config
+    $projectNames = Get-ProjectName -Config $config -Session $web
 
     # --- 4. WriteToExcel: fill a copy of the template. ---
     $outputPath = Write-TimesheetExcel -TemplatePath $templatePath -Period $period -Rows $rows -ProjectNames $projectNames -Config $config.excel
@@ -178,14 +238,15 @@ catch
     Write-Log -Message "Details: $( $_.ScriptStackTrace )" -Level "DEBUG"
     # A screenshot and the page HTML help to see what went wrong (e.g. a changed page layout).
     # (Already saved for a rejected login.)
-    if ($_.Exception -isnot [TimesheetExtractor.LoginFailedException])
+    if ($browserMode -and $_.Exception -isnot [TimesheetExtractor.LoginFailedException])
     {
         Save-BrowserDiagnostic -Name "error"
     }
 }
 finally
 {
-    if (-not $KeepBrowserOpen)
+    Close-WebSession -Session $web
+    if ($browserMode -and -not $KeepBrowserOpen)
     {
         Stop-Browser
     }

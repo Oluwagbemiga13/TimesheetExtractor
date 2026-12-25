@@ -12,6 +12,7 @@
     "timeoutSec": 15
   },
   "login": {
+    "mode": "direct",
     "url": "https://svemy.online/login",
     "usernameSelector": "",
     "passwordSelector": "",

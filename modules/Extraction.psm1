@@ -1,12 +1,28 @@
 # Extraction.psm1 - reads the timesheet from the site's JSON API.
 #
-# The page itself calls /api/proxy/timesheets/days?user_id=..&date_from=..&date_to=..
-# This module makes the same call from inside the logged-in Edge tab (JavaScript fetch), so
-# the browser's own session cookie is used: no password or token handling in PowerShell.
+# The site's own timesheet page calls /api/proxy/timesheets/days?user_id=..&date_from=..&date_to=..
+# This module makes the same calls, either with plain HTTPS requests (a session from
+# WebSession.psm1, the default) or from inside a logged-in Edge tab (browser mode).
 
 Import-Module (Join-Path $PSScriptRoot 'Logger.psm1')
 Import-Module (Join-Path $PSScriptRoot 'Errors.psm1')
 Import-Module (Join-Path $PSScriptRoot 'BrowserHandler.psm1')
+Import-Module (Join-Path $PSScriptRoot 'WebSession.psm1')
+
+function Invoke-ApiGet
+{
+    # One place that decides how an API call is made: with the web session when there is
+    # one, otherwise from inside the browser tab.
+    param (
+        [string]$Url,
+        $Session
+    )
+    if ($Session)
+    {
+        return Invoke-WebApiGet -Session $Session -Url $Url
+    }
+    return Invoke-BrowserFetch -Url $Url
+}
 
 function Invoke-BrowserFetch
 {
@@ -63,19 +79,31 @@ function Get-TimesheetUserId
     Finds the logged-in user's numeric id, needed by the timesheet API.
 
     .DESCRIPTION
-    Order: config api.userId if set; otherwise the user_id the timesheet page
-    itself sent in its API calls (seen in the browser's network traffic);
-    otherwise the id from /api/proxy/auth/users/info.
+    Order: config api.userId if set; then the signed-in session (web mode);
+    then the user_id the timesheet page itself sent in its API calls (browser
+    mode); then the id from /api/proxy/auth/users/info.
 
     .PARAMETER Config
     The whole configuration object.
+
+    .PARAMETER Session
+    Web session from New-WebSession; leave out in browser mode.
+
+    .PARAMETER SessionInfo
+    Result of Invoke-WebLogin (the signed-in user), if available.
 
     .OUTPUTS
     System.String
     #>
     param (
         [Parameter(Mandatory = $true)]
-        $Config
+        $Config,
+
+        [Parameter(Mandatory = $false)]
+        $Session,
+
+        [Parameter(Mandatory = $false)]
+        $SessionInfo
     )
 
     if ($Config.api -and $Config.api.userId)
@@ -84,8 +112,26 @@ function Get-TimesheetUserId
         return [string]$Config.api.userId
     }
 
-    # Prefer the page's own timesheet call, then any other call that names a user_id.
-    $requests = @(Get-BrowserJsonRequest)
+    if ($SessionInfo -and $SessionInfo.user)
+    {
+        $user = $SessionInfo.user
+        foreach ($name in @('id', 'user_id', 'userId'))
+        {
+            $property = $user.PSObject.Properties[$name]
+            if ($property -and [string]$property.Value -match '^\d+$')
+            {
+                Write-Log -Message "User id $( $property.Value ) taken from the signed-in session ($name)" -Level "DEBUG"
+                return [string]$property.Value
+            }
+        }
+    }
+
+    # Browser mode: prefer the page's own timesheet call, then any other call with a user_id.
+    $requests = @()
+    if (-not $Session)
+    {
+        $requests = @(Get-BrowserJsonRequest)
+    }
     $requests = @($requests | Where-Object { $_.Url -match 'timesheets/days' }) + @($requests | Where-Object { $_.Url -notmatch 'timesheets/days' })
     foreach ($request in $requests)
     {
@@ -97,10 +143,16 @@ function Get-TimesheetUserId
         }
     }
 
-    $info = Invoke-BrowserFetch -Url "/api/proxy/auth/users/info"
-    foreach ($candidate in @($info.id, $info.user_id, $info.data.id, $info.data.user_id))
+    $info = Invoke-ApiGet -Url "/api/proxy/auth/users/info" -Session $Session
+    # Only a single user object counts; a list of users would give the wrong id.
+    $data = $info.data
+    if ($data -is [array])
     {
-        if ($candidate)
+        $data = $null
+    }
+    foreach ($candidate in @($info.id, $info.user_id, $data.id, $data.user_id))
+    {
+        if ($candidate -and [string]$candidate -match '^\d+$')
         {
             Write-Log -Message "User id $candidate taken from users/info" -Level "DEBUG"
             return [string]$candidate
@@ -121,6 +173,12 @@ function Get-TimesheetDay
     .PARAMETER Config
     The whole configuration object (api section).
 
+    .PARAMETER Session
+    Web session from New-WebSession; leave out in browser mode.
+
+    .PARAMETER SessionInfo
+    Result of Invoke-WebLogin, used to find the user id.
+
     .OUTPUTS
     PSCustomObject[] - the "data" array of the API response, one entry per day.
 
@@ -132,7 +190,13 @@ function Get-TimesheetDay
         $Period,
 
         [Parameter(Mandatory = $true)]
-        $Config
+        $Config,
+
+        [Parameter(Mandatory = $false)]
+        $Session,
+
+        [Parameter(Mandatory = $false)]
+        $SessionInfo
     )
 
     $path = "/api/proxy/timesheets/days"
@@ -146,13 +210,13 @@ function Get-TimesheetDay
         $base = $Config.api.baseUrl.TrimEnd('/')
     }
 
-    $userId = Get-TimesheetUserId -Config $Config
+    $userId = Get-TimesheetUserId -Config $Config -Session $Session -SessionInfo $SessionInfo
     $from = $Period.Start.ToString('yyyy-MM-dd', [System.Globalization.CultureInfo]::InvariantCulture)
     $to = $Period.End.ToString('yyyy-MM-dd', [System.Globalization.CultureInfo]::InvariantCulture)
     $url = "$base$( $path )?user_id=$userId&date_from=$from&date_to=$to"
 
     Write-Log -Message "Downloading timesheet days $from to $to" -Level "INFO"
-    $response = Invoke-BrowserFetch -Url $url
+    $response = Invoke-ApiGet -Url $url -Session $Session
     if ($response.PSObject.Properties['status'] -and $response.status -ne 'success')
     {
         throw "The timesheet API answered with status '$( $response.status )'."
@@ -304,12 +368,18 @@ function Get-ProjectName
     .PARAMETER Config
     The whole configuration object (api section).
 
+    .PARAMETER Session
+    Web session from New-WebSession; leave out in browser mode.
+
     .OUTPUTS
     System.Collections.Hashtable (keys are ids as strings)
     #>
     param (
         [Parameter(Mandatory = $true)]
-        $Config
+        $Config,
+
+        [Parameter(Mandatory = $false)]
+        $Session
     )
     $path = "/api/proxy/projects/get-active-projects"
     if ($Config.api -and $Config.api.projectsPath)
@@ -325,7 +395,7 @@ function Get-ProjectName
     $names = @{}
     try
     {
-        $response = Invoke-BrowserFetch -Url "$base$path"
+        $response = Invoke-ApiGet -Url "$base$path" -Session $Session
         foreach ($project in @($response.data | Where-Object { $_ }))
         {
             $names[[string]$project.id] = ([string]$project.name_of_project).Trim()
