@@ -4,7 +4,7 @@
 # Your own settings. A fresh copy creates it from config/config.json.example.
 config/config.json
 
-# Encrypted username and password (per Windows user and computer).
+# Encrypted username and password (Windows; on a Mac they are in the Keychain instead).
 config/secret.json
 
 # Per-user choices, such as the path of your own timesheet spreadsheet.
@@ -30,3 +30,4 @@ data/
 .idea/
 Thumbs.db
 desktop.ini
+.DS_Store

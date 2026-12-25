@@ -5,8 +5,10 @@ company's timesheet web app with your account, downloads the hours you logged
 for a pay period, and writes them into a copy of your own timesheet spreadsheet. You no
 longer need to copy dates, times, projects and tasks by hand.
 
-It runs on any Windows 10 or Windows 11 computer. Microsoft Excel does not need
-to be installed, and nothing has to be downloaded or installed to use it.
+It runs on Windows 10 and Windows 11, where nothing has to be downloaded or
+installed, and on a Mac, which needs PowerShell from Microsoft once (see
+[Using it on a Mac](#using-it-on-a-mac)). Microsoft Excel does not need to be
+installed.
 
 
 ## Contents
@@ -14,6 +16,7 @@ to be installed, and nothing has to be downloaded or installed to use it.
 - [What it does](#what-it-does)
 - [Requirements](#requirements)
 - [Getting started](#getting-started)
+- [Using it on a Mac](#using-it-on-a-mac)
 - [Everyday use](#everyday-use)
 - [What gets filled in](#what-gets-filled-in)
 - [Options for advanced users](#options-for-advanced-users)
@@ -40,11 +43,11 @@ again, the previous copy is replaced, so entries never appear twice.
 
 ## Requirements
 
-- Windows 10 or Windows 11
+- Windows 10 or Windows 11, or a Mac with PowerShell 7 installed
 - An account for the timesheet web app
 - Your own timesheet spreadsheet (`.xlsx`), with your name and rates filled in
 
-Windows PowerShell, which the program runs on, is part of Windows.
+The program runs on PowerShell. On Windows it is already part of the system.
 
 
 ## Getting started
@@ -58,9 +61,9 @@ Windows PowerShell, which the program runs on, is part of Windows.
      timesheet `.xlsx` file and click **Open**. The program remembers your
      choice.
    - **The pay period.** See [Everyday use](#everyday-use).
-   - **Your username and password for the timesheet app.** Type them in the black window. The
-     password is not shown while you type. They are saved in encrypted form,
-     so you do not need to type them again.
+   - **Your username and password for the timesheet app.** Type them in the
+     black window. The password is not shown while you type. They are saved
+     in encrypted form, so you do not need to type them again.
    If your account uses an authenticator app, the program also asks for the
    6-digit code each time it signs in.
 4. When the program finishes, it shows where your new timesheet was saved, for
@@ -77,9 +80,43 @@ If Windows shows a blue "Windows protected your PC" message the first time,
 click **More info** and then **Run anyway**.
 
 
+## Using it on a Mac
+
+The program works the same way on a Mac. The differences:
+
+1. **Install PowerShell once.** Macs do not come with it. Download the
+   installer (`.pkg`) for your Mac from Microsoft's page
+   [Installing PowerShell on macOS](https://learn.microsoft.com/powershell/scripting/install/install-powershell-on-macos)
+   and open it. If you use Homebrew, `brew install --cask powershell` does the
+   same. If PowerShell is missing, the program tells you and opens that page.
+2. **Start it with `Create Timesheet.command`** instead of the `.cmd` file. It
+   opens in the Terminal app.
+3. **The first time only**, macOS may say the file "cannot be opened" or is
+   from an "unidentified developer", because it was downloaded. Right-click
+   (or Control-click) the file, choose **Open**, and confirm with **Open**. If
+   there is no Open button, go to **System Settings > Privacy & Security**,
+   scroll down and click **Open Anyway** next to the message about the file.
+   After the first run, the program removes the "downloaded" mark from its own
+   files, so this is not asked again.
+4. **Your spreadsheet** is chosen in the usual Finder window.
+5. **Your username and password** are saved in your Mac's **Keychain** (the
+   same place Safari keeps passwords), not in a file. You can see or delete
+   them in the Keychain Access app under the name `TimesheetExtractor`.
+
+If double-clicking says "you do not have appropriate access privileges", the
+file lost its "executable" mark (this can happen when it is copied through a
+Windows computer or some cloud folders). Open Terminal, type `chmod +x ` (with
+a space at the end), drag both `.command` files into the Terminal window,
+press Return, and try again.
+
+Paths look different on a Mac: the finished timesheet is shown as, for
+example, `/Users/you/Documents/TimesheetExtractor/timesheets/...`.
+
+
 ## Everyday use
 
-Double-click **`Create Timesheet.cmd`** and answer the two questions.
+Double-click **`Create Timesheet.cmd`** (on a Mac, **`Create Timesheet.command`**)
+and answer the two questions.
 
 **Which month?**
 
@@ -169,6 +206,10 @@ powershell -ExecutionPolicy Bypass -File .\Start-Extractor.ps1 [options]
 
 `Create Timesheet (detailed log).cmd` is a shortcut for running with `-DebugLog`.
 
+On a Mac, open Terminal in the program folder and run, for example,
+`./"Create Timesheet.command" -ChangeTemplate`. `Create Timesheet (detailed log).command`
+is the shortcut for `-DebugLog`.
+
 **Browser mode.** Normally the program signs in with plain web requests, the
 same ones the app's sign-in page sends. If the app's sign-in changes and that
 stops working, `-UseBrowser` (or `"mode": "browser"` under `login` in
@@ -176,8 +217,8 @@ stops working, `-UseBrowser` (or `"mode": "browser"` under `login` in
 instead, as earlier versions did. Your own Edge windows, bookmarks and
 passwords are not touched.
 
-The program works with both Windows PowerShell 5.1 (built into Windows) and
-PowerShell 7.
+The program works with Windows PowerShell 5.1 (built into Windows) and
+PowerShell 7 on Windows, and with PowerShell 7 on a Mac.
 
 
 ## Settings
@@ -216,7 +257,7 @@ Before sharing, remove these personal files and folders if they exist:
 
 | Remove                         | Why                                                   |
 |--------------------------------|-------------------------------------------------------|
-| `config\secret.json`           | Your saved sign-in (it would not work for them anyway) |
+| `config\secret.json`           | Your saved sign-in on Windows (it would not work for them anyway) |
 | `config\user-settings.json`    | Points to your own spreadsheet                        |
 | `timesheets\`                  | Your finished timesheets                              |
 | `logs\`                        | Logs and screenshots of your sessions                 |
@@ -234,15 +275,19 @@ the web app's addresses, and carries on as normal. No setup is needed.
 
 ## Privacy and security
 
-- **Password.** Your username and password are stored in `config\secret.json`,
-  encrypted with Windows' built-in data protection. Only your Windows account
-  on your computer can decrypt them. They are never written to the logs.
+- **Password.** On Windows, your username and password are stored in
+  `config\secret.json`, encrypted with Windows' built-in data protection. Only
+  your Windows account on your computer can decrypt them. On a Mac they are
+  stored in your login Keychain instead, and no file is written. They are
+  never written to the logs.
 - **Sign-in session.** The program signs in over an encrypted (HTTPS)
   connection each time it runs. The session is kept in memory only and is
   gone when the program closes; nothing about it is saved to disk.
 - **Browser mode.** Only when browser mode is used, Edge keeps the app's
-  sign-in cookie in a separate Edge profile under your Windows user folder
-  (`%LOCALAPPDATA%\TimesheetExtractor\browser-profile`). To sign out
+  sign-in cookie in a separate Edge profile under your user folder
+  (`%LOCALAPPDATA%\TimesheetExtractor\browser-profile` on Windows,
+  `~/Library/Application Support/TimesheetExtractor/browser-profile` on a
+  Mac). To sign out
   completely, delete that folder. The program controls that Edge window
   through a connection that is only reachable from your own computer.
 - **Your data stays on your computer.** The program only talks to the timesheet
@@ -270,8 +315,13 @@ message is written to the log file in the `logs` folder.
 | "Element ... not found" or "No login form found" (browser mode) | The sign-in page has probably changed. Run `Create Timesheet (detailed log).cmd` and send the log to whoever maintains the program. |
 | "There are N rows but the template only has room for 23" | Split the period, or add rows to your spreadsheet and update `excel.lastRow`. |
 | Wrong spreadsheet used                              | Run with `-ChangeTemplate`, or delete `config\user-settings.json`.         |
+| Mac: "PowerShell 7 is not installed"                | Install it once, see [Using it on a Mac](#using-it-on-a-mac).              |
+| Mac: "cannot be opened" or "unidentified developer" | Right-click the file and choose **Open**, or use **Open Anyway** in System Settings > Privacy & Security. |
+| Mac: "you do not have appropriate access privileges" | Run `chmod +x` on the `.command` files, see [Using it on a Mac](#using-it-on-a-mac). |
+| Mac: a Keychain window asks for permission          | Click **Always Allow**, so the program can read the saved login next time. |
 
-**Getting a detailed log.** Double-click `Create Timesheet (detailed log).cmd`. The log
+**Getting a detailed log.** Double-click `Create Timesheet (detailed log).cmd`
+(on a Mac, `Create Timesheet (detailed log).command`). The log
 in the `logs` folder then describes every step, including the addresses the
 program contacted and what they answered. It does not contain your password.
 
@@ -280,29 +330,31 @@ program contacted and what they answered. It does not contain your password.
 
 ```
 TimesheetExtractor\
-  Create Timesheet.cmd                  Double-click to run
-  Create Timesheet (detailed log).cmd   Same, with a detailed log
-  Start-Extractor.ps1                   Main script: runs the steps in order
+  Create Timesheet.cmd                      Double-click to run (Windows)
+  Create Timesheet (detailed log).cmd       Same, with a detailed log
+  Create Timesheet.command                  Double-click to run (Mac)
+  Create Timesheet (detailed log).command   Same, with a detailed log
+  Start-Extractor.ps1                       Main script: runs the steps in order
   config\
-    config.json                         Settings (created on first run, not kept in Git)
-    config.json.example                 Example settings
-  modules\                              The program's building blocks
-    Paths.psm1                          Finds files relative to the program folder
-    Logger.psm1                         Writes the log file and coloured console output
-    Errors.psm1                         Error types shared by all modules
-    Config.psm1                         Reads config.json
-    UserSettings.psm1                   Remembers the chosen spreadsheet; file window
-    Period.psm1                         Pay period calculation and menu
-    Secret-Manager.psm1                 Encrypted storage of the username and password
-    WebSession.psm1                     Signs in and calls the app without a browser
-    BrowserHandler.psm1                 Browser mode: starts and controls Microsoft Edge
-    Login.psm1                          Browser mode: signs in through Edge
-    Navigation.psm1                     Browser mode: opens the pages listed in the settings
-    Extraction.psm1                     Downloads timesheet entries and project names
-    ExcelWriter.psm1                    Fills in the copy of the spreadsheet
-  lib\ImportExcel\                      Spreadsheet library (see below)
-  timesheets\                           Your finished timesheets (created on first run)
-  logs\                                 Log files (created on first run)
+    config.json                             Settings (created on first run, not kept in Git)
+    config.json.example                     Example settings
+  modules\                                  The program's building blocks
+    Paths.psm1                              Finds files relative to the program folder
+    Logger.psm1                             Writes the log file and coloured console output
+    Errors.psm1                             Error types shared by all modules
+    Config.psm1                             Reads config.json
+    UserSettings.psm1                       Remembers the chosen spreadsheet; file window
+    Period.psm1                             Pay period calculation and menu
+    Secret-Manager.psm1                     Encrypted storage of the username and password
+    WebSession.psm1                         Signs in and calls the app without a browser
+    BrowserHandler.psm1                     Browser mode: starts and controls Microsoft Edge
+    Login.psm1                              Browser mode: signs in through Edge
+    Navigation.psm1                         Browser mode: opens the pages listed in the settings
+    Extraction.psm1                         Downloads timesheet entries and project names
+    ExcelWriter.psm1                        Fills in the copy of the spreadsheet
+  lib\ImportExcel\                          Spreadsheet library (see below)
+  timesheets\                               Your finished timesheets (created on first run)
+  logs\                                     Log files (created on first run)
 ```
 
 ### How it works, for maintainers
@@ -324,6 +376,14 @@ TimesheetExtractor\
   Edge updates.
 - Spreadsheets are written with the bundled ImportExcel module, which works
   without Excel.
+- Operating system differences are handled in one place where possible:
+  `Get-Platform` (in `Paths.psm1`) returns `Windows`, `MacOS` or `Linux`, and
+  `Get-AppDataFolder` the per-user data folder. On macOS the login is kept in
+  the Keychain through Apple's `security` tool (DPAPI exists only on Windows;
+  `ConvertFrom-SecureString` does not encrypt elsewhere), the file window is
+  shown with `osascript`, and Edge is looked up in `/Applications`. The Mac
+  launcher is a bash script and must keep LF line endings and its executable
+  bit; `.gitattributes` fixes the line endings for Git.
 - Modules load each other with `Import-Module` and `$PSScriptRoot`, which
   behaves the same on Windows PowerShell 5.1 and PowerShell 7. Each module
   lists its public functions with `Export-ModuleMember`, and every public

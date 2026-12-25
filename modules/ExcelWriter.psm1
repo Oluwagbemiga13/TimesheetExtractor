@@ -19,7 +19,20 @@ function Import-ImportExcel
     if (Test-Path $bundled)
     {
         Write-Log -Message "Loading bundled ImportExcel from $bundled" -Level "DEBUG"
-        Import-Module $bundled -Global -DisableNameChecking
+        # On macOS (and Linux) ImportExcel warns at load time that it "cannot autosize" columns
+        # unless an extra graphics library is installed. Column widths are never changed here
+        # (the template's widths are kept), so the warning is hidden. A module's code runs
+        # below the global scope, so the global preference is the one that counts.
+        $previous = $global:WarningPreference
+        try
+        {
+            $global:WarningPreference = 'SilentlyContinue'
+            Import-Module $bundled -Global -DisableNameChecking
+        }
+        finally
+        {
+            $global:WarningPreference = $previous
+        }
         return
     }
     if (Get-Module -ListAvailable -Name ImportExcel)
@@ -28,7 +41,7 @@ function Import-ImportExcel
         Import-Module ImportExcel -Global -DisableNameChecking
         return
     }
-    throw "The ImportExcel module was not found (expected in lib\ImportExcel)."
+    throw "The ImportExcel module was not found (expected in lib/ImportExcel)."
 }
 
 function Get-TimesheetOutputPath

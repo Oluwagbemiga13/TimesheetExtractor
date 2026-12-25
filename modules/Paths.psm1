@@ -7,6 +7,75 @@
 
 $script:ProjectRoot = Split-Path -Path $PSScriptRoot -Parent
 
+function Get-Platform
+{
+    <#
+    .SYNOPSIS
+    Returns the operating system: 'Windows', 'MacOS' or 'Linux'.
+
+    .DESCRIPTION
+    PowerShell 7 has the automatic variables $IsWindows, $IsMacOS and $IsLinux.
+    Windows PowerShell 5.1 has none of them, but only runs on Windows; its
+    edition is 'Desktop'.
+
+    .OUTPUTS
+    System.String
+
+    .EXAMPLE
+    if ((Get-Platform) -eq 'MacOS') { ... }
+    #>
+    if ($PSVersionTable.PSEdition -eq 'Desktop' -or $IsWindows)
+    {
+        return 'Windows'
+    }
+    if ($IsMacOS)
+    {
+        return 'MacOS'
+    }
+    return 'Linux'
+}
+
+function Get-AppDataFolder
+{
+    <#
+    .SYNOPSIS
+    Returns this program's folder for per-user data outside the project folder.
+
+    .DESCRIPTION
+    Windows: %LOCALAPPDATA%\TimesheetExtractor
+    macOS:   ~/Library/Application Support/TimesheetExtractor
+    Linux:   ~/.local/share/TimesheetExtractor
+    The folder is not created here.
+
+    .OUTPUTS
+    System.String
+    #>
+    switch (Get-Platform)
+    {
+        'Windows'
+        {
+            $base = [Environment]::GetFolderPath('LocalApplicationData')
+        }
+        'MacOS'
+        {
+            $base = Join-Path (Join-Path $HOME 'Library') 'Application Support'
+        }
+        default
+        {
+            $base = $env:XDG_DATA_HOME
+            if (-not $base)
+            {
+                $base = Join-Path (Join-Path $HOME '.local') 'share'
+            }
+        }
+    }
+    if (-not $base)
+    {
+        $base = $script:ProjectRoot
+    }
+    return (Join-Path $base 'TimesheetExtractor')
+}
+
 function Get-ProjectRoot
 {
     <#
@@ -47,6 +116,17 @@ function Resolve-ProjectPath
         [string]$Path
     )
 
+    # Settings may be written with Windows backslashes ("config\secret.json"). On macOS a
+    # backslash is an ordinary character in a file name, so turn them into slashes there.
+    if ((Get-Platform) -ne 'Windows')
+    {
+        $Path = $Path.Replace('\', '/')
+        # "~/Documents/x.xlsx" means the home folder, as in a Mac terminal.
+        if ($Path -eq '~' -or $Path.StartsWith('~/'))
+        {
+            $Path = $HOME + $Path.Substring(1)
+        }
+    }
     if ([System.IO.Path]::IsPathRooted($Path))
     {
         return $Path
@@ -57,6 +137,8 @@ function Resolve-ProjectPath
 
 # Only these functions are visible to code that imports this module; the rest are helpers.
 Export-ModuleMember -Function @(
+    'Get-Platform',
+    'Get-AppDataFolder',
     'Get-ProjectRoot',
     'Resolve-ProjectPath'
 )

@@ -60,14 +60,39 @@ function Set-UserSetting
     Write-Log -Message "Saved setting '$Name' to $( $script:SettingsPath )" -Level "DEBUG"
 }
 
+function Show-MacOpenFileDialog
+{
+    # macOS: the standard Finder "Choose a file" window, through AppleScript (osascript ships
+    # with every Mac). Returns $null when the user clicks Cancel.
+    param (
+        [string]$Title = "Select a file",
+        [string]$Extension = "xlsx"
+    )
+    # Quotes and backslashes would end the AppleScript string early.
+    $prompt = $Title.Replace('\', '').Replace('"', "'")
+    $script = "POSIX path of (choose file with prompt `"$prompt`" of type {`"$Extension`"} default location (path to documents folder))"
+    $result = & osascript -e $script 2>&1
+    if ($LASTEXITCODE -ne 0)
+    {
+        # Exit code 1 with error -128 means "User canceled".
+        if (($result -join ' ') -match '-128')
+        {
+            return $null
+        }
+        throw "The file window could not be shown: $( $result -join ' ' )"
+    }
+    return ([string]($result | Select-Object -First 1)).Trim()
+}
+
 function Show-OpenFileDialog
 {
     <#
     .SYNOPSIS
-    Shows the standard Windows "Open file" window and returns the chosen path.
+    Shows the standard "Open file" window and returns the chosen path.
 
     .DESCRIPTION
-    Windows Forms dialogs need a single-threaded apartment (STA) thread.
+    On macOS the Finder window is used (Show-MacOpenFileDialog); the rest of
+    this description is about Windows. Windows Forms dialogs need a single-threaded apartment (STA) thread.
     Windows PowerShell 5.1 runs STA by default; PowerShell 7 may not, so then
     the dialog runs in a separate STA runspace. Returns $null when cancelled.
 
@@ -88,6 +113,22 @@ function Show-OpenFileDialog
         [string]$Filter = "All files (*.*)|*.*",
         [string]$InitialDirectory = [Environment]::GetFolderPath('MyDocuments')
     )
+
+    if ((Get-Platform) -eq 'MacOS')
+    {
+        # The Windows-style filter "Name (*.xlsx)|*.xlsx" -> "xlsx".
+        $extension = 'xlsx'
+        $m = [regex]::Match($Filter, '\*\.([A-Za-z0-9]+)')
+        if ($m.Success)
+        {
+            $extension = $m.Groups[1].Value
+        }
+        return (Show-MacOpenFileDialog -Title $Title -Extension $extension)
+    }
+    if ((Get-Platform) -ne 'Windows')
+    {
+        throw "No file window is available on this system."
+    }
 
     $dialogScript = {
         param ($Title, $Filter, $InitialDirectory)
@@ -188,14 +229,21 @@ function Get-TemplatePath
     catch
     {
         Write-Log -Message "Could not open the file window ($( $_.Exception.Message )). Asking for the path instead." -Level "WARN"
-        $path = (Read-Host "Full path of your timesheet .xlsx file").Trim('"', ' ')
+        $path = [string](Read-Host "Full path of your timesheet .xlsx file (you can drag the file into this window)")
+        # Dragging a file into a Mac terminal adds quotes or backslashes before spaces.
+        $path = $path.Trim().Trim('"', "'")
+        if ((Get-Platform) -ne 'Windows')
+        {
+            $path = $path -replace '\\(.)', '$1'
+        }
+        $path = Resolve-ProjectPath -Path $path
     }
 
     if (-not $path)
     {
         throw "No timesheet template chosen."
     }
-    if (-not (Test-Path -LiteralPath $path) -or [System.IO.Path]::GetExtension($path) -ne '.xlsx')
+    if (-not (Test-Path -LiteralPath $path) -or [System.IO.Path]::GetExtension($path).ToLowerInvariant() -ne '.xlsx')
     {
         throw "Not an existing .xlsx file: $path"
     }

@@ -1,0 +1,5 @@
+# Line endings for files that must have a fixed format, whatever the computer that commits them.
+# Mac launchers are bash scripts: Windows line endings (CRLF) would break them.
+*.command text eol=lf
+# Windows launchers: cmd.exe expects CRLF.
+*.cmd text eol=crlf

@@ -1,4 +1,5 @@
-# Start-Extractor.ps1 - entry point. Non-developers start it with "Create Timesheet.cmd" (double-click).
+# Start-Extractor.ps1 - entry point. Non-developers start it with a double-click on "Create Timesheet.cmd"
+# (Windows) or "Create Timesheet.command" (Mac).
 #
 # Flow: choose template and pay period -> Login -> Navigate -> Extract (API) -> WriteToExcel.
 # Each step is its own module.
@@ -12,7 +13,8 @@
 # - Modules are loaded with Import-Module and $PSScriptRoot (this script's folder), which works
 #   the same on 5.1 and 7. -Force reloads them, so edits are picked up when you run the script
 #   again in the same console.
-# - Works on Windows PowerShell 5.1 and PowerShell 7.x.
+# - Works on Windows PowerShell 5.1 and PowerShell 7.x on Windows, and on PowerShell 7.x on macOS
+#   (Mac users start it with "Create Timesheet.command"). The OS is checked with Get-Platform.
 
 param (
     # Log everything (DEBUG level) for this run, whatever config.json says.
@@ -38,17 +40,19 @@ param (
     [int]$Half
 )
 
-# Files downloaded or unzipped from the internet are "blocked" by Windows; .NET then refuses to
-# load lib\ImportExcel\EPPlus.dll. Unblock-File removes that mark from the program's own files
-# (Windows only; elsewhere the command does not exist and this is skipped).
-if (Get-Command -Name Unblock-File -ErrorAction SilentlyContinue)
+# Files downloaded or unzipped from the internet are marked as such: "blocked" on Windows, where
+# .NET then refuses to load lib\ImportExcel\EPPlus.dll, and "quarantined" on macOS. Unblock-File
+# removes that mark from the program's own files (on macOS it removes the quarantine attribute).
+# Linux has no such mark; there Unblock-File exists but only reports an error, so it is skipped.
+# ($IsLinux does not exist in Windows PowerShell 5.1 and is then $null, i.e. false.)
+if (-not $IsLinux -and (Get-Command -Name Unblock-File -ErrorAction SilentlyContinue))
 {
     foreach ($folder in @('modules', 'lib'))
     {
         Get-ChildItem -Path (Join-Path $PSScriptRoot $folder) -Recurse -File -ErrorAction SilentlyContinue |
             Unblock-File -ErrorAction SilentlyContinue
     }
-    Get-ChildItem -Path (Join-Path $PSScriptRoot '*') -File -Include 'Start-Extractor.ps1', '*.cmd' |
+    Get-ChildItem -Path (Join-Path $PSScriptRoot '*') -File -Include 'Start-Extractor.ps1', '*.cmd', '*.command' |
         Unblock-File -ErrorAction SilentlyContinue
 }
 

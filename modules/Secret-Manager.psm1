@@ -4,11 +4,22 @@
 Import-Module (Join-Path $PSScriptRoot 'Paths.psm1')
 Import-Module (Join-Path $PSScriptRoot 'Logger.psm1')
 
-# How the secret file is protected:
-# ConvertFrom-SecureString without -Key uses Windows DPAPI. The encrypted text can only be
-# decrypted by the same Windows user on the same machine. Copying secret.json to another PC
-# (or another user) is harmless, but it will not decrypt there: Import-Credentials then asks
-# for the credentials again and overwrites the file.
+# Where the credentials are kept depends on the operating system (Get-Platform, Paths.psm1):
+#
+# Windows: config/secret.json. ConvertFrom-SecureString without -Key uses Windows DPAPI. The
+#   encrypted text can only be decrypted by the same Windows user on the same machine. Copying
+#   secret.json to another PC (or another user) is harmless, but it will not decrypt there:
+#   Import-Credentials then asks for the credentials again and overwrites the file.
+#
+# macOS: the user's login Keychain, through Apple's 'security' command-line tool. Nothing is
+#   written to the project folder. (On macOS and Linux, ConvertFrom-SecureString does NOT
+#   encrypt; DPAPI exists only on Windows. That is why the Keychain is used there.)
+#
+# Linux: there is no standard secret store that is always available, so secret.json is used,
+#   with a warning that it is not encrypted. Linux is not an officially supported platform.
+
+# Name of the Keychain entries on macOS (one entry each for the username and the password).
+$script:KeychainService = 'TimesheetExtractor'
 
 class SecureCredentials
 {
@@ -38,16 +49,57 @@ class SecureCredentials
     }
 }
 
+function Set-KeychainValue
+{
+    # Stores one value in the macOS login Keychain (replacing an older one, -U).
+    # The value is Base64-encoded so that any characters survive, and it is passed to
+    # 'security' on standard input (interactive mode, -i) so that it never appears in the
+    # process list, where other programs could read command lines.
+    param (
+        [string]$Account,
+        [string]$Value
+    )
+    $encoded = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($Value))
+    $command = "add-generic-password -U -s $script:KeychainService -a $Account -w $encoded"
+    $output = $command | & security -i 2>&1
+    $encoded = $null
+    $command = $null
+    if ((Get-KeychainValue -Account $Account) -ne $Value)
+    {
+        throw "Could not save the $Account in the Keychain: $( $output -join ' ' )"
+    }
+}
+
+function Get-KeychainValue
+{
+    # Reads one value from the macOS login Keychain; $null if there is none.
+    param ([string]$Account)
+    $encoded = & security find-generic-password -s $script:KeychainService -a $Account -w 2>$null
+    if ($LASTEXITCODE -ne 0 -or -not $encoded)
+    {
+        return $null
+    }
+    try
+    {
+        return [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(([string]$encoded).Trim()))
+    }
+    catch
+    {
+        return $null
+    }
+}
+
 function Export-EncryptedCredentials
 {
     <#
     .SYNOPSIS
-    Saves encrypted credentials to a JSON secret file.
+    Saves the credentials: encrypted secret file on Windows, Keychain on macOS.
 
     .DESCRIPTION
-    Serializes a SecureCredentials object using ConvertFrom-SecureString and
-    writes the result to the secret file path. Creates the file, and its
-    folder, if they do not already exist.
+    On Windows (and Linux), serializes a SecureCredentials object using
+    ConvertFrom-SecureString and writes the result to the secret file path,
+    creating the file and its folder if needed. On macOS, stores both values in
+    the login Keychain instead and does not write a file.
 
     .PARAMETER SecureCredentials
     A SecureCredentials object containing the username and password to encrypt.
@@ -71,6 +123,19 @@ function Export-EncryptedCredentials
         [Parameter(Mandatory = $false)]
         [string]$RelativeFilePath = "config/secret.json"
     )
+
+    if ((Get-Platform) -eq 'MacOS')
+    {
+        # Plain text exists only for the moment it is handed to the Keychain.
+        Set-KeychainValue -Account 'username' -Value $SecureCredentials.GetPlainUsername()
+        Set-KeychainValue -Account 'password' -Value $SecureCredentials.GetPlainPassword()
+        Write-Log -Message "Credentials stored in the macOS Keychain ($script:KeychainService)" -Level "INFO"
+        return
+    }
+    if ((Get-Platform) -eq 'Linux')
+    {
+        Write-Log -Message "On Linux the saved password is NOT encrypted (no Windows DPAPI). Protect $( $RelativeFilePath ) yourself." -Level "WARN"
+    }
 
     $filePath = Resolve-ProjectPath -Path $RelativeFilePath
 
@@ -120,7 +185,12 @@ function Get-CredentialFromInput
 
     Write-Host ""
     Write-Host "Please enter your login for $Purpose."
-    Write-Host "It is saved encrypted on this computer, for your Windows user only."
+    switch (Get-Platform)
+    {
+        'Windows' { Write-Host "It is saved encrypted on this computer, for your Windows user only." }
+        'MacOS' { Write-Host "It is saved in your Mac's Keychain, for your user only." }
+        default { Write-Host "It is saved on this computer (not encrypted on Linux)." }
+    }
 
     # Read-Host adds ": " after the prompt by itself.
     do
@@ -143,10 +213,11 @@ function Import-Credentials
 {
     <#
     .SYNOPSIS
-    Loads encrypted credentials from disk, or creates new ones interactively.
+    Loads the saved credentials, or asks for new ones interactively.
 
     .DESCRIPTION
-    Reads credentials from the secret file and converts values back to
+    Reads credentials from the secret file (Windows) or the Keychain (macOS),
+    see the notes at the top of this file, and converts values back to
     SecureStrings. Prompts for new credentials (and saves them) when the file
     does not exist or cannot be decrypted, for example when it was copied from
     another computer or user. Use -New to force prompting for fresh credentials
@@ -180,9 +251,26 @@ function Import-Credentials
         [switch]$New
     )
 
+    if ((Get-Platform) -eq 'MacOS' -and -not $New)
+    {
+        Write-Log -Message "Reading credentials from the macOS Keychain ($script:KeychainService)" -Level "DEBUG"
+        $plainUsername = Get-KeychainValue -Account 'username'
+        $plainPassword = Get-KeychainValue -Account 'password'
+        if ($plainUsername -and $plainPassword)
+        {
+            $credentials = [SecureCredentials]::new(
+                (ConvertTo-SecureString $plainUsername -AsPlainText -Force),
+                (ConvertTo-SecureString $plainPassword -AsPlainText -Force))
+            $plainPassword = $null
+            Write-Log -Message "Credentials successfully imported." -Level "INFO"
+            return $credentials
+        }
+        Write-Log -Message "No saved credentials in the Keychain yet." -Level "DEBUG"
+    }
+
     $filePath = Resolve-ProjectPath -Path $RelativeFilePath
 
-    if (-not $New -and (Test-Path $filePath))
+    if ((Get-Platform) -ne 'MacOS' -and -not $New -and (Test-Path $filePath))
     {
         Write-Log -Message "Importing credentials from $( $filePath )" -Level "DEBUG"
         try

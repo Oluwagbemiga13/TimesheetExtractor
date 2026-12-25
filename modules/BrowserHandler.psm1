@@ -56,11 +56,13 @@ function Find-EdgePath
 {
     <#
     .SYNOPSIS
-    Finds msedge.exe on this computer.
+    Finds Microsoft Edge on this computer.
 
     .DESCRIPTION
-    Uses the configured path if one is given, otherwise checks the registry
-    (App Paths) and the usual install folders.
+    Uses the configured path if one is given. Otherwise, on Windows, checks the
+    registry (App Paths) and the usual install folders; on macOS, the
+    Applications folders. Google Chrome is accepted as a fallback on macOS and
+    Linux, because it speaks the same DevTools protocol.
 
     .PARAMETER ConfiguredPath
     Optional path from config.browser.edgePath. Empty means "find it".
@@ -87,22 +89,51 @@ function Find-EdgePath
     }
 
     $candidates = @()
-    # The registry key that Windows itself uses to find msedge.exe.
-    foreach ($hive in @('HKLM:', 'HKCU:'))
+    switch (Get-Platform)
     {
-        $key = "$hive\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\msedge.exe"
-        $item = Get-ItemProperty -Path $key -ErrorAction SilentlyContinue
-        if ($item -and $item.'(default)')
+        'Windows'
         {
-            $candidates += $item.'(default)'
+            # The registry key that Windows itself uses to find msedge.exe.
+            foreach ($hive in @('HKLM:', 'HKCU:'))
+            {
+                $key = "$hive\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\msedge.exe"
+                $item = Get-ItemProperty -Path $key -ErrorAction SilentlyContinue
+                if ($item -and $item.'(default)')
+                {
+                    $candidates += $item.'(default)'
+                }
+            }
+            # ${env:ProgramFiles(x86)} needs braces because the name contains parentheses.
+            foreach ($base in @(${env:ProgramFiles(x86)}, $env:ProgramFiles, $env:LOCALAPPDATA))
+            {
+                if ($base)
+                {
+                    $candidates += Join-Path $base "Microsoft\Edge\Application\msedge.exe"
+                }
+            }
         }
-    }
-    # ${env:ProgramFiles(x86)} needs braces because the name contains parentheses.
-    foreach ($base in @(${env:ProgramFiles(x86)}, $env:ProgramFiles, $env:LOCALAPPDATA))
-    {
-        if ($base)
+        'MacOS'
         {
-            $candidates += Join-Path $base "Microsoft\Edge\Application\msedge.exe"
+            # The program file inside the .app bundle. ~/Applications is used by some installs.
+            foreach ($apps in @('/Applications', (Join-Path $HOME 'Applications')))
+            {
+                $candidates += "$apps/Microsoft Edge.app/Contents/MacOS/Microsoft Edge"
+            }
+            foreach ($apps in @('/Applications', (Join-Path $HOME 'Applications')))
+            {
+                $candidates += "$apps/Google Chrome.app/Contents/MacOS/Google Chrome"
+            }
+        }
+        default
+        {
+            foreach ($name in @('microsoft-edge', 'microsoft-edge-stable', 'google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser'))
+            {
+                $command = Get-Command -Name $name -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+                if ($command)
+                {
+                    $candidates += $command.Source
+                }
+            }
         }
     }
 
@@ -113,7 +144,7 @@ function Find-EdgePath
             return $candidate
         }
     }
-    throw [TimesheetExtractor.BrowserException]::new("Microsoft Edge was not found. Set browser.edgePath in config.json to the full path of msedge.exe.")
+    throw [TimesheetExtractor.BrowserException]::new("Microsoft Edge was not found. Set browser.edgePath in config.json to the full path of the Edge program (msedge.exe on Windows, '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge' on a Mac).")
 }
 
 function Receive-CdpMessage
@@ -354,21 +385,17 @@ function Start-Browser
         Write-Log -Message "Could not read Edge version: $( $_.Exception.Message )" -Level "DEBUG"
     }
 
-    # The profile holds the site's login cookie, so by default it lives in the user's own
-    # %LOCALAPPDATA% and not in the project folder: copying the folder to a colleague must not
-    # hand over your logged-in session. config.browser.profileDir overrides this.
+    # The profile holds the site's login cookie, so by default it lives in the user's own data
+    # folder (Get-AppDataFolder: %LOCALAPPDATA% on Windows, ~/Library/Application Support on a
+    # Mac) and not in the project folder: copying the folder to a colleague must not hand over
+    # your logged-in session. config.browser.profileDir overrides this.
     if ($Config.profileDir)
     {
         $session.ProfileDir = Resolve-ProjectPath -Path $Config.profileDir
     }
     else
     {
-        $localAppData = [Environment]::GetFolderPath('LocalApplicationData')
-        if (-not $localAppData)
-        {
-            $localAppData = Get-ProjectRoot
-        }
-        $session.ProfileDir = Join-Path (Join-Path $localAppData 'TimesheetExtractor') 'browser-profile'
+        $session.ProfileDir = Join-Path (Get-AppDataFolder) 'browser-profile'
     }
     New-Item -Path $session.ProfileDir -ItemType Directory -Force | Out-Null
 
