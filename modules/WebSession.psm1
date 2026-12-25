@@ -138,7 +138,7 @@ function Send-WebRequest
             {
                 $inner = $inner.InnerException
             }
-            throw [TimesheetExtractor.BrowserException]::new("Could not reach $( $Url ): $( $inner.Message )")
+            throw [TimesheetExtractor.ConnectionException]::new("Could not reach $( $Url ): $( $inner.Message )")
         }
         try
         {
@@ -227,7 +227,7 @@ function Get-CsrfToken
     $json = ConvertFrom-JsonBody $response.Body
     if ($response.Status -ne 200 -or -not $json -or -not $json.csrfToken)
     {
-        throw [TimesheetExtractor.BrowserException]::new("The site did not return a sign-in token (HTTP $( $response.Status )). Is api.baseUrl in config.json correct?")
+        throw [TimesheetExtractor.ConnectionException]::new("The site did not return a sign-in token (HTTP $( $response.Status )). Is api.baseUrl in config.json correct?")
     }
     return [string]$json.csrfToken
 }
@@ -296,7 +296,7 @@ function Invoke-WebLogin
         $Credentials
     )
 
-    Write-Log -Message "Signing in to $( $Session.BaseUrl ) (no browser)..." -Level "INFO"
+    Write-Log -Message "Signing in to $( $Session.BaseUrl )" -Level "INFO"
     $callbackUrl = "$( $Session.BaseUrl )/dashboard"
     $csrfToken = Get-CsrfToken -Session $Session
     Write-Log -Message "Received sign-in token." -Level "DEBUG"
@@ -367,7 +367,7 @@ function Invoke-WebApiGet
     GETs an API URL with the session cookie and returns the parsed JSON.
 
     .DESCRIPTION
-    Throws TimesheetExtractor.BrowserException on an HTTP error; 401/403 usually
+    Throws TimesheetExtractor.ConnectionException on an HTTP error; 401/403 usually
     means the session expired.
 
     .PARAMETER Url
@@ -383,11 +383,11 @@ function Invoke-WebApiGet
     $response = Send-WebRequest -Session $Session -Url $Url
     if ($response.Status -eq 401 -or $response.Status -eq 403 -or ($response.Status -ge 300 -and $response.Status -lt 400))
     {
-        throw [TimesheetExtractor.BrowserException]::new("The site refused the API call (HTTP $( $response.Status )) for $Url. The sign-in may have expired.")
+        throw [TimesheetExtractor.ConnectionException]::new("The site refused the API call (HTTP $( $response.Status )) for $Url. The sign-in may have expired.")
     }
     if ($response.Status -lt 200 -or $response.Status -ge 300)
     {
-        throw [TimesheetExtractor.BrowserException]::new("API call failed with HTTP $( $response.Status ): $Url")
+        throw [TimesheetExtractor.ConnectionException]::new("API call failed with HTTP $( $response.Status ): $Url")
     }
     try
     {
@@ -395,7 +395,7 @@ function Invoke-WebApiGet
     }
     catch
     {
-        throw [TimesheetExtractor.BrowserException]::new("The API did not return valid JSON for $( $Url ): $( $_.Exception.Message )")
+        throw [TimesheetExtractor.ConnectionException]::new("The API did not return valid JSON for $( $Url ): $( $_.Exception.Message )")
     }
 }
 
@@ -404,6 +404,5 @@ Export-ModuleMember -Function @(
     'New-WebSession',
     'Close-WebSession',
     'Invoke-WebLogin',
-    'Get-WebSessionInfo',
     'Invoke-WebApiGet'
 )

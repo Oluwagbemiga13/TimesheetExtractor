@@ -428,6 +428,5 @@ function Write-TimesheetExcel
 
 # Only these functions are visible to code that imports this module; the rest are helpers.
 Export-ModuleMember -Function @(
-    'Write-TimesheetExcel',
-    'Get-TimesheetOutputPath'
+    'Write-TimesheetExcel'
 )

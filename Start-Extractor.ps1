@@ -1,8 +1,8 @@
-# Start-Extractor.ps1 - entry point. Non-developers start it with a double-click on "Create Timesheet.cmd"
-# (Windows) or "Create Timesheet.command" (Mac).
+# Start-Extractor.ps1 - entry point. Non-developers start it with a double-click on
+# "Create Timesheet.cmd" (Windows) or "Create Timesheet.command" (Mac).
 #
-# Flow: choose template and pay period -> Login -> Navigate -> Extract (API) -> WriteToExcel.
-# Each step is its own module.
+# Flow: choose template and pay period -> sign in -> download (API) -> write Excel.
+# Each step is its own module in .\modules.
 #
 # Examples:
 #   .\Start-Extractor.ps1                                 # asks which pay period
@@ -13,23 +13,16 @@
 # - Modules are loaded with Import-Module and $PSScriptRoot (this script's folder), which works
 #   the same on 5.1 and 7. -Force reloads them, so edits are picked up when you run the script
 #   again in the same console.
-# - Works on Windows PowerShell 5.1 and PowerShell 7.x on Windows, and on PowerShell 7.x on macOS
-#   (Mac users start it with "Create Timesheet.command"). The OS is checked with Get-Platform.
+# - Works on Windows PowerShell 5.1 and PowerShell 7.x on Windows, and on PowerShell 7.x on macOS.
+#   Differences between the systems are handled in the modules (see Get-Platform in Paths.psm1).
 
 param (
     # Log everything (DEBUG level) for this run, whatever config.json says.
-    # "Create Timesheet (detailed log).cmd" passes this switch.
+    # "Create Timesheet (detailed log)" passes this switch.
     [switch]$DebugLog,
 
     # Ask for the username and password again, even if they are saved.
     [switch]$ResetCredentials,
-
-    # Sign in through a visible Edge window instead of plain web requests (the old way; also
-    # set by "login": { "mode": "browser" } in config.json). Useful if the site's sign-in changes.
-    [switch]$UseBrowser,
-
-    # Browser mode only: leave Edge open at the end (handy while working out selectors).
-    [switch]$KeepBrowserOpen,
 
     # Choose the Excel template again instead of using the saved one.
     [switch]$ChangeTemplate,
@@ -37,7 +30,10 @@ param (
     # Pay period without the menu: all three must be given (Half: 1 = 1st-15th, 2 = 16th-end).
     [int]$Year,
     [int]$Month,
-    [int]$Half
+    [int]$Half,
+
+    # Do not open the folder with the finished timesheet at the end (e.g. for a scheduled task).
+    [switch]$NoOpenFolder
 )
 
 # Files downloaded or unzipped from the internet are marked as such: "blocked" on Windows, where
@@ -57,7 +53,7 @@ if (-not $IsLinux -and (Get-Command -Name Unblock-File -ErrorAction SilentlyCont
 }
 
 # Load order matters: each module imports the ones it needs, already loaded here.
-foreach ($moduleName in @('Paths', 'Logger', 'Errors', 'Config', 'UserSettings', 'Period', 'Secret-Manager', 'BrowserHandler', 'Login', 'Navigation', 'WebSession', 'Extraction', 'ExcelWriter'))
+foreach ($moduleName in @('Paths', 'Logger', 'Errors', 'Config', 'UserSettings', 'Period', 'Secret-Manager', 'WebSession', 'Extraction', 'ExcelWriter'))
 {
     Import-Module (Join-Path (Join-Path $PSScriptRoot "modules") "$moduleName.psm1") -Force
 }
@@ -65,8 +61,89 @@ foreach ($moduleName in @('Paths', 'Logger', 'Errors', 'Config', 'UserSettings',
 # Make non-terminating errors stop the script so they end up in the catch block below.
 $ErrorActionPreference = 'Stop'
 
+function Show-FinishedMessage
+{
+    # The last thing a user sees: a clear, green "done" box that says in plain words where the
+    # finished spreadsheet is, and opens that folder (Explorer on Windows, Finder on a Mac)
+    # with the file selected. -ForegroundColor works the same on Windows and macOS, in
+    # Windows PowerShell 5.1 and PowerShell 7.
+    param (
+        [string]$Path,
+        $Period,
+        [int]$RowCount,
+        [switch]$OpenFolder
+    )
+    $line = '=' * 64
+    $folder = Split-Path -Path $Path -Parent
+    $fileName = Split-Path -Path $Path -Leaf
+    $platform = Get-Platform
+    $fileManager = 'folder window'
+    if ($platform -eq 'Windows')
+    {
+        $fileManager = 'File Explorer window'
+    }
+    elseif ($platform -eq 'MacOS')
+    {
+        $fileManager = 'Finder window'
+    }
+
+    Write-Host ""
+    Write-Host $line -ForegroundColor Green
+    Write-Host "  DONE! Your timesheet is ready." -ForegroundColor Green
+    Write-Host $line -ForegroundColor Green
+    Write-Host ""
+    Write-Host "  Pay period : $( $Period.Description )"
+    Write-Host "  Entries    : $RowCount"
+    Write-Host "  File name  : $fileName"
+    Write-Host "  Saved in   : $folder"
+    Write-Host ""
+    if ($RowCount -eq 0)
+    {
+        Write-Host "  No hours were found in the timesheet app for this pay period," -ForegroundColor Yellow
+        Write-Host "  so the spreadsheet has no entries. Check that you picked the right period." -ForegroundColor Yellow
+        Write-Host ""
+        Write-Log -Message "No timesheet entries found for $( $Period.Description )." -Level "WARN"
+    }
+
+    $opened = $false
+    if ($OpenFolder)
+    {
+        try
+        {
+            if ($platform -eq 'Windows')
+            {
+                # Opens Explorer with the new file already selected.
+                Start-Process -FilePath 'explorer.exe' -ArgumentList "/select,`"$Path`""
+                $opened = $true
+            }
+            elseif ($platform -eq 'MacOS')
+            {
+                # 'open -R' shows the file in Finder ("reveal").
+                & open -R $Path
+                $opened = ($LASTEXITCODE -eq 0)
+            }
+        }
+        catch
+        {
+            Write-Log -Message "Could not open the folder: $( $_.Exception.Message )" -Level "DEBUG"
+        }
+    }
+    if ($opened)
+    {
+        Write-Host "  A $fileManager has opened with your new timesheet selected."
+        Write-Host "  Double-click it to open it."
+    }
+    else
+    {
+        Write-Host "  To find it, open the 'timesheets' folder inside the program folder,"
+        Write-Host "  or copy the 'Saved in' path above."
+    }
+    Write-Host "  Please check the times and projects before you hand it in."
+    Write-Host ""
+    Write-Host $line -ForegroundColor Green
+}
+
 $exitCode = 0
-$browserMode = $false
 $web = $null
 try
 {
@@ -76,10 +153,11 @@ try
         New-Logger -LogLevel "DEBUG"
     }
     Write-Log -Message "=== Timesheet extractor started (PowerShell $( $PSVersionTable.PSVersion )) ===" -Level "INFO"
-    Write-Log -Message "PowerShell edition: $( $PSVersionTable.PSEdition ), OS: $( [Environment]::OSVersion.VersionString ), 64-bit process: $( [Environment]::Is64BitProcess )" -Level "DEBUG"
+    Write-Log -Message "PowerShell edition: $( $PSVersionTable.PSEdition ), OS: $( Get-Platform ) $( [Environment]::OSVersion.VersionString ), 64-bit process: $( [Environment]::Is64BitProcess )" -Level "DEBUG"
     Write-Log -Message "Project folder: $( Get-ProjectRoot ), started from: $( Get-Location )" -Level "DEBUG"
+
     # config.json holds each user's own settings and is not kept in Git. On a fresh copy,
-    # create it from the example, which already has the website addresses filled in.
+    # create it from the example, which already has the website address filled in.
     $configFile = Resolve-ProjectPath -Path (Join-Path "config" "config.json")
     if (-not (Test-Path -LiteralPath $configFile))
     {
@@ -87,30 +165,48 @@ try
         Write-Log -Message "Created settings file from the example: $configFile" -Level "INFO"
     }
     $config = Import-Config
-    # The config holds no secrets (those are in secret.json), so it is safe to log.
+    # The config holds no secrets (those are in secret.json or the Keychain), so it is safe to log.
     Write-Log -Message "Configuration: $( ConvertTo-Json -InputObject $config -Depth 10 -Compress )" -Level "DEBUG"
 
+    $baseUrl = $null
+    if ($config.api -and $config.api.baseUrl)
+    {
+        $baseUrl = [string]$config.api.baseUrl
+    }
+    if (-not $baseUrl)
+    {
+        throw "api.baseUrl is missing in config.json (the website's address, e.g. https://timesheets.example.com)."
+    }
+    $timeoutSec = 30
+    if ($config.api -and $config.api.timeoutSec)
+    {
+        $timeoutSec = [int]$config.api.timeoutSec
+    }
     $secretFile = "config/secret.json"
     if ($config.credentials -and $config.credentials.file)
     {
         $secretFile = $config.credentials.file
     }
     $appName = "the timesheet website"
-    if ($config.app.name)
+    if ($config.app -and $config.app.name)
     {
         $appName = $config.app.name
     }
-
-    # --- 0. Template and pay period first, so the user answers everything up front. ---
-    $templatePath = Get-TemplatePath -Change:$ChangeTemplate
-
     $firstHalfEndDay = 15
     if ($config.period -and $config.period.firstHalfEndDay)
     {
         $firstHalfEndDay = [int]$config.period.firstHalfEndDay
     }
-    if ($Year -and $Month -and $Half)
+
+    # --- 1. Template, pay period and login first, so the user answers everything up front. ---
+    $templatePath = Get-TemplatePath -Change:$ChangeTemplate
+
+    if ($Year -or $Month -or $Half)
     {
+        if (-not ($Year -and $Month -and $Half))
+        {
+            throw "-Year, -Month and -Half must be given together, e.g. -Year 2026 -Month 12 -Half 1."
+        }
         $period = Get-PayPeriod -Year $Year -Month $Month -Half $Half -FirstHalfEndDay $firstHalfEndDay
         Write-Log -Message "Pay period from parameters: $( $period.Description )" -Level "INFO"
     }
@@ -121,66 +217,24 @@ try
 
     $credentials = Import-Credentials -RelativeFilePath $secretFile -Purpose $appName -New:$ResetCredentials
 
-    # Default: plain HTTPS requests, no browser window. Browser mode is the fallback.
-    $browserMode = [bool]$UseBrowser
-    if ($config.login -and $config.login.mode -eq 'browser')
-    {
-        $browserMode = $true
-    }
-    Write-Log -Message "Sign-in mode: $( if ($browserMode) { 'browser (Edge)' } else { 'direct (no browser)' } )" -Level "DEBUG"
-
+    # --- 2. Sign in. When the password is rejected, offer to type the login again, once. ---
+    $web = New-WebSession -BaseUrl $baseUrl -TimeoutSec $timeoutSec
     $sessionInfo = $null
-    if ($browserMode)
-    {
-        Start-Browser -Config $config.browser
-    }
-    else
-    {
-        $baseUrl = $null
-        if ($config.api -and $config.api.baseUrl)
-        {
-            $baseUrl = $config.api.baseUrl
-        }
-        if (-not $baseUrl)
-        {
-            throw "api.baseUrl is missing in config.json (the website's address, e.g. https://timesheets.example.com)."
-        }
-        $timeoutSec = 30
-        if ($config.browser -and $config.browser.timeoutSec)
-        {
-            $timeoutSec = [Math]::Max(30, [int]$config.browser.timeoutSec)
-        }
-        $web = New-WebSession -BaseUrl $baseUrl -TimeoutSec $timeoutSec
-    }
-
-    # --- 1. Login. On a rejected login, offer to type the credentials again once. ---
     $loginAttempt = 0
-    while ($true)
+    while (-not $sessionInfo)
     {
         $loginAttempt++
         try
         {
-            if ($browserMode)
-            {
-                Invoke-Login -Credentials $credentials -Config $config
-            }
-            else
-            {
-                $sessionInfo = Invoke-WebLogin -Session $web -Credentials $credentials
-            }
-            break
+            $sessionInfo = Invoke-WebLogin -Session $web -Credentials $credentials
         }
         catch [TimesheetExtractor.LoginFailedException]
         {
             $loginError = $_
             Write-Log -Message $loginError.Exception.Message -Level "ERROR"
-            if ($browserMode)
-            {
-                Save-BrowserDiagnostic -Name "login-failed"
-            }
-            # Only offer new credentials when the password itself was rejected, and only once
-            # (repeated attempts can lock the account for 15 minutes).
-            if ($loginAttempt -gt 1 -or $loginError.Exception.Message -notmatch 'username or password|rejected')
+            # Only when the password itself was rejected, and only once: repeated attempts
+            # lock the account for 15 minutes.
+            if ($loginAttempt -gt 1 -or $loginError.Exception.Message -notmatch 'username or password')
             {
                 throw $loginError
             }
@@ -202,34 +256,14 @@ try
         }
     }
 
-    # --- 2. Browser mode: open the timesheet page (its own API calls tell us the user id). ---
-    if ($browserMode)
-    {
-        $steps = @($config.navigation.steps | Where-Object { $_ })
-        if ($steps.Count -gt 0)
-        {
-            Invoke-NavigateToTimesheet -Config $config
-        }
-        foreach ($request in @(Get-BrowserJsonRequest | Sort-Object -Property Url -Unique))
-        {
-            Write-Log -Message "JSON response seen: $( $request.Status ) $( $request.Url )" -Level "DEBUG"
-        }
-    }
-
-    # --- 3. Extract: timesheet days and project names from the API. ---
+    # --- 3. Download: timesheet days and project names from the API. ---
     $days = Get-TimesheetDay -Period $period -Config $config -Session $web -SessionInfo $sessionInfo
     $rows = ConvertTo-TimesheetRow -Days $days
     $projectNames = Get-ProjectName -Config $config -Session $web
 
-    # --- 4. WriteToExcel: fill a copy of the template. ---
+    # --- 4. Write a copy of the template, then tell the user where it is. ---
     $outputPath = Write-TimesheetExcel -TemplatePath $templatePath -Period $period -Rows $rows -ProjectNames $projectNames -Config $config.excel
-    Write-Host ""
-    Write-Host "Done. Your timesheet for $( $period.Description ) is here:"
-    Write-Host "  $outputPath"
-    if ($rows.Count -eq 0)
-    {
-        Write-Log -Message "No timesheet entries found for $( $period.Description )." -Level "WARN"
-    }
+    Show-FinishedMessage -Path $outputPath -Period $period -RowCount $rows.Count -OpenFolder:(-not $NoOpenFolder)
 
     Write-Log -Message "=== Finished ===" -Level "INFO"
 }
@@ -237,22 +271,11 @@ catch
 {
     $exitCode = 1
     # $_ is the ErrorRecord; .Exception the underlying .NET exception (our typed ones included).
-    $kind = $_.Exception.GetType().Name
-    Write-Log -Message "$( $kind ): $( $_.Exception.Message )" -Level "ERROR"
+    Write-Log -Message "$( $_.Exception.GetType().Name ): $( $_.Exception.Message )" -Level "ERROR"
     Write-Log -Message "Details: $( $_.ScriptStackTrace )" -Level "DEBUG"
-    # A screenshot and the page HTML help to see what went wrong (e.g. a changed page layout).
-    # (Already saved for a rejected login.)
-    if ($browserMode -and $_.Exception -isnot [TimesheetExtractor.LoginFailedException])
-    {
-        Save-BrowserDiagnostic -Name "error"
-    }
 }
 finally
 {
     Close-WebSession -Session $web
-    if ($browserMode -and -not $KeepBrowserOpen)
-    {
-        Stop-Browser
-    }
 }
 exit $exitCode

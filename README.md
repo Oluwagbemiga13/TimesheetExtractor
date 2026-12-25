@@ -66,13 +66,24 @@ The program runs on PowerShell. On Windows it is already part of the system.
      in encrypted form, so you do not need to type them again.
    If your account uses an authenticator app, the program also asks for the
    6-digit code each time it signs in.
-4. When the program finishes, it shows where your new timesheet was saved, for
+4. When the program finishes, it shows a green **DONE!** message with the
+   file name and the folder it was saved in, and opens that folder with your
+   new timesheet selected (File Explorer on Windows, Finder on a Mac). For
    example:
 
    ```
-   Done. Your timesheet for 1/12/2026 - 15/12/2026 is here:
-     C:\Users\you\Documents\TimesheetExtractor\timesheets\Timesheet - Smith 1.12-15.12.xlsx
+   ================================================================
+     DONE! Your timesheet is ready.
+   ================================================================
+
+     Pay period : 1/12/2026 - 15/12/2026
+     Entries    : 9
+     File name  : Timesheet - Smith 1.12-15.12.xlsx
+     Saved in   : C:\Users\you\Documents\TimesheetExtractor\timesheets
    ```
+
+   Finished timesheets are always in the `timesheets` folder inside the
+   program folder.
 
 5. Press any key to close the window.
 
@@ -158,12 +169,12 @@ For every block of work logged in the timesheet app, one row is added:
 | Column | Content                                                      |
 |--------|--------------------------------------------------------------|
 | Date   | The day of work                                              |
-| Start  | Start time                                                   |
-| End    | End time                                                     |
+| Start  | Start time of the block                                      |
+| End    | End time of the block                                        |
 | Lunch  | Lunch break, in hours (empty if none)                        |
 | Hours  | Calculated by the spreadsheet: end minus start minus lunch   |
 | Project| Project name, as spelled in your spreadsheet's project list  |
-| Scope  | The work description you entered in the app                  |
+| Scope  | The work descriptions you entered, joined with commas        |
 | Rate   | Regular                                                      |
 | LOA    | Yes or No (working out of town)                              |
 
@@ -200,22 +211,14 @@ powershell -ExecutionPolicy Bypass -File .\Start-Extractor.ps1 [options]
 | `-Year 2026 -Month 12 -Half 1`| Skips the questions and uses this pay period (`-Half 2` for 16th-end) |
 | `-ChangeTemplate`             | Asks for the timesheet spreadsheet again                            |
 | `-ResetCredentials`           | Asks for the username and password again                            |
+| `-NoOpenFolder`               | Does not open the folder with the finished timesheet at the end     |
 | `-DebugLog`                   | Writes a detailed log of every step (see Troubleshooting)           |
-| `-UseBrowser`                 | Signs in through a Microsoft Edge window instead (see below)        |
-| `-KeepBrowserOpen`            | With `-UseBrowser`: leaves the Edge window open at the end          |
 
 `Create Timesheet (detailed log).cmd` is a shortcut for running with `-DebugLog`.
 
 On a Mac, open Terminal in the program folder and run, for example,
 `./"Create Timesheet.command" -ChangeTemplate`. `Create Timesheet (detailed log).command`
 is the shortcut for `-DebugLog`.
-
-**Browser mode.** Normally the program signs in with plain web requests, the
-same ones the app's sign-in page sends. If the app's sign-in changes and that
-stops working, `-UseBrowser` (or `"mode": "browser"` under `login` in
-`config\config.json`) signs in through a separate Microsoft Edge window
-instead, as earlier versions did. Your own Edge windows, bookmarks and
-passwords are not touched.
 
 The program works with Windows PowerShell 5.1 (built into Windows) and
 PowerShell 7 on Windows, and with PowerShell 7 on a Mac.
@@ -228,20 +231,12 @@ with Notepad. Most people never need to change it.
 
 | Setting                          | Meaning                                                                 |
 |----------------------------------|-------------------------------------------------------------------------|
-| `login.mode`                     | `direct` (default, no browser) or `browser` (sign in through Edge)      |
-| `login.url`                      | Address of the sign-in page (browser mode)                              |
-| `login.timeoutSec`               | Browser mode: how long to wait for sign-in to finish, in seconds        |
-| `login.usernameSelector`, ...    | Browser mode: only needed if the sign-in page is no longer recognised   |
-| `navigation.steps`               | Browser mode: pages to open after signing in                            |
 | `api.baseUrl`                    | Address of the timesheet app                                            |
 | `api.userId`                     | Your user number; leave empty to detect it automatically                |
+| `api.timeoutSec`                 | How long to wait for the app to answer, in seconds (30)                 |
 | `period.firstHalfEndDay`         | Last day of the first pay period (15)                                   |
 | `excel.outputFolder`             | Folder for finished timesheets (`timesheets`)                           |
 | `excel.sheet`, `excel.firstRow`, `excel.lastRow` | Where in the spreadsheet the entries go                 |
-| `browser.timeoutSec`             | How long to wait for the app to answer, in seconds (at least 30 are used without a browser) |
-| `browser.headless`               | Browser mode: `true` runs Edge without a visible window                 |
-| `browser.edgePath`               | Browser mode: full path to Edge, only if it is in an unusual place      |
-| `browser.profileDir`             | Browser mode: where Edge keeps its sign-in data; empty means your user folder |
 | `logging.level`                  | `INFO` for normal use, `DEBUG` for a detailed log                       |
 
 Your personal choices (which spreadsheet you use) are kept separately in
@@ -260,8 +255,8 @@ Before sharing, remove these personal files and folders if they exist:
 | `config\secret.json`           | Your saved sign-in on Windows (it would not work for them anyway) |
 | `config\user-settings.json`    | Points to your own spreadsheet                        |
 | `timesheets\`                  | Your finished timesheets                              |
-| `logs\`                        | Logs and screenshots of your sessions                 |
-| `browser-profile\`             | Only present in older versions; contains your sign-in |
+| `logs\`                        | Logs of your sessions                                 |
+| `browser-profile\`             | Only present in older versions; contains your sign-in. Safe to delete |
 
 If the folder is kept in Git, the included `.gitignore` file already excludes
 these, together with `config\config.json` (your own settings), the `backup` and `data` folders and any `.xlsx` file.
@@ -283,19 +278,8 @@ the web app's addresses, and carries on as normal. No setup is needed.
 - **Sign-in session.** The program signs in over an encrypted (HTTPS)
   connection each time it runs. The session is kept in memory only and is
   gone when the program closes; nothing about it is saved to disk.
-- **Browser mode.** Only when browser mode is used, Edge keeps the app's
-  sign-in cookie in a separate Edge profile under your user folder
-  (`%LOCALAPPDATA%\TimesheetExtractor\browser-profile` on Windows,
-  `~/Library/Application Support/TimesheetExtractor/browser-profile` on a
-  Mac). To sign out
-  completely, delete that folder. The program controls that Edge window
-  through a connection that is only reachable from your own computer.
 - **Your data stays on your computer.** The program only talks to the timesheet
   app. Timesheets, logs and settings are saved locally.
-- **Troubleshooting files.** If something goes wrong in browser mode, a
-  screenshot and a copy of the web page are saved in `logs\diagnostics`. Password fields are removed
-  from the saved page, but the files can still show personal information.
-  Delete them when no longer needed.
 
 
 ## Troubleshooting
@@ -307,12 +291,9 @@ message is written to the log file in the `logs` folder.
 |-----------------------------------------------------|----------------------------------------------------------------------------|
 | "The site rejected the username or password"        | Answer `Y` when asked, and type your username and password again.          |
 | "Too many sign-in attempts"                         | Wait 15 minutes before trying again, or reset your password on the website. |
-| "Could not reach ..."                               | Check the internet connection. On a company network, a proxy or firewall may block the program; try `-UseBrowser`. |
-| "The site did not return a sign-in token" or the sign-in stops working after an app update | The app's sign-in has probably changed. Run with `-UseBrowser`, and send the detailed log to whoever maintains the program. |
+| "Could not reach ..."                               | Check the internet connection. On a company network, a proxy or firewall may block the program. |
+| "The site did not return a sign-in token" or the sign-in stops working after an app update | The app's sign-in has probably changed. Send the detailed log to whoever maintains the program. |
 | "The file is open in another program"               | Close the timesheet in Excel and run the program again.                    |
-| "Microsoft Edge was not found" (browser mode)       | Set `browser.edgePath` in `config\config.json` to the full path of `msedge.exe`. |
-| "Edge did not open its DevTools port"               | Close any Edge window left open by an earlier run and try again. If it keeps happening, your organisation may block this kind of browser control. |
-| "Element ... not found" or "No login form found" (browser mode) | The sign-in page has probably changed. Run `Create Timesheet (detailed log).cmd` and send the log to whoever maintains the program. |
 | "There are N rows but the template only has room for 23" | Split the period, or add rows to your spreadsheet and update `excel.lastRow`. |
 | Wrong spreadsheet used                              | Run with `-ChangeTemplate`, or delete `config\user-settings.json`.         |
 | Mac: "PowerShell 7 is not installed"                | Install it once, see [Using it on a Mac](#using-it-on-a-mac).              |
@@ -347,9 +328,6 @@ TimesheetExtractor\
     Period.psm1                             Pay period calculation and menu
     Secret-Manager.psm1                     Encrypted storage of the username and password
     WebSession.psm1                         Signs in and calls the app without a browser
-    BrowserHandler.psm1                     Browser mode: starts and controls Microsoft Edge
-    Login.psm1                              Browser mode: signs in through Edge
-    Navigation.psm1                         Browser mode: opens the pages listed in the settings
     Extraction.psm1                         Downloads timesheet entries and project names
     ExcelWriter.psm1                        Fills in the copy of the spreadsheet
   lib\ImportExcel\                          Spreadsheet library (see below)
@@ -369,20 +347,15 @@ TimesheetExtractor\
 - Timesheet data is read from the app's JSON API
   (`/api/proxy/timesheets/days`). Project names come from
   `/api/proxy/projects/get-active-projects`.
-- Browser mode controls Edge through its built-in remote debugging interface
-  (Chrome DevTools Protocol) over a local WebSocket, again using only .NET
-  classes that ship with Windows, and makes the same API calls from inside
-  the signed-in tab. There is no Selenium and no driver to keep in step with
-  Edge updates.
 - Spreadsheets are written with the bundled ImportExcel module, which works
   without Excel.
 - Operating system differences are handled in one place where possible:
-  `Get-Platform` (in `Paths.psm1`) returns `Windows`, `MacOS` or `Linux`, and
-  `Get-AppDataFolder` the per-user data folder. On macOS the login is kept in
+  `Get-Platform` (in `Paths.psm1`) returns `Windows`, `MacOS` or `Linux`. On
+  macOS the login is kept in
   the Keychain through Apple's `security` tool (DPAPI exists only on Windows;
   `ConvertFrom-SecureString` does not encrypt elsewhere), the file window is
-  shown with `osascript`, and Edge is looked up in `/Applications`. The Mac
-  launcher is a bash script and must keep LF line endings and its executable
+  shown with `osascript`, and the finished file is shown with `open -R`. The
+  Mac launcher is a bash script and must keep LF line endings and its executable
   bit; `.gitattributes` fixes the line endings for Git.
 - Modules load each other with `Import-Module` and `$PSScriptRoot`, which
   behaves the same on Windows PowerShell 5.1 and PowerShell 7. Each module

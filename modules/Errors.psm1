@@ -5,8 +5,10 @@
 # resolves relative paths differently in Windows PowerShell 5.1 and PowerShell 7.
 # Types compiled with Add-Type are visible everywhere in the session, so every module can throw
 # and catch them, e.g. catch [TimesheetExtractor.LoginFailedException] { ... }
+# A compiled type cannot be replaced in a running session; after changing this file, start a
+# new PowerShell window.
 
-if (-not ('TimesheetExtractor.BrowserException' -as [type]))
+if (-not ('TimesheetExtractor.ConnectionException' -as [type]))
 {
     # -WarningAction: Windows PowerShell 5.1 warns that the types have no public members, which is fine.
     Add-Type -WarningAction SilentlyContinue -TypeDefinition @'
@@ -14,19 +16,13 @@ using System;
 
 namespace TimesheetExtractor
 {
-    // Anything that goes wrong while talking to Edge.
-    public class BrowserException : Exception
+    // The timesheet site could not be reached, or answered an API call with an error.
+    public class ConnectionException : Exception
     {
-        public BrowserException(string message) : base(message) { }
+        public ConnectionException(string message) : base(message) { }
     }
 
-    // An element did not appear: usually a changed page layout or a wrong selector in config.json.
-    public class ElementNotFoundException : BrowserException
-    {
-        public ElementNotFoundException(string message) : base(message) { }
-    }
-
-    // The site rejected the login, or the login did not finish in time.
+    // The site rejected the sign-in (wrong password, too many attempts, missing code).
     public class LoginFailedException : Exception
     {
         public LoginFailedException(string message) : base(message) { }

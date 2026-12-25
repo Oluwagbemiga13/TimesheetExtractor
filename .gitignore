@@ -18,7 +18,7 @@ timesheets/
 # Logs, screenshots and page copies saved for troubleshooting.
 logs/
 
-# Edge profile with the login session (only used by older versions; now in %LOCALAPPDATA%).
+# Edge profile with a login session, left over from older versions that used a browser.
 browser-profile/
 
 # Local backups and data that are not part of the program.

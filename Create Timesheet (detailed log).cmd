@@ -1,5 +1,5 @@
 @echo off
-REM Same as "Create Timesheet.cmd", but logs every step (DEBUG level) to the console and logs\timesheet.log.
+REM Same as "Create Timesheet.cmd", but logs every step (DEBUG level) to the console and to the log file in the logs folder.
 REM -ExecutionPolicy Bypass applies to this run only and lets the script run even if it
 REM was downloaded or copied from another computer. Nothing is installed.
 setlocal

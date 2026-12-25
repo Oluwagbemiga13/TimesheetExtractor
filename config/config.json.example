@@ -5,35 +5,12 @@
   "credentials": {
     "file": "config/secret.json"
   },
-  "browser": {
-    "edgePath": "",
-    "profileDir": "",
-    "headless": false,
-    "timeoutSec": 15
-  },
-  "login": {
-    "mode": "direct",
-    "url": "https://svemy.online/login",
-    "usernameSelector": "",
-    "passwordSelector": "",
-    "submitSelector": "",
-    "loggedInSelector": "",
-    "errorSelector": "",
-    "timeoutSec": 60
-  },
-  "navigation": {
-    "steps": [
-      {
-        "action": "goto",
-        "url": "https://svemy.online/timesheets"
-      }
-    ]
-  },
   "api": {
     "baseUrl": "https://svemy.online",
     "daysPath": "/api/proxy/timesheets/days",
     "projectsPath": "/api/proxy/projects/get-active-projects",
-    "userId": ""
+    "userId": "",
+    "timeoutSec": 30
   },
   "period": {
     "firstHalfEndDay": 15

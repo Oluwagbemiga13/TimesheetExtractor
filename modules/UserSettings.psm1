@@ -257,6 +257,5 @@ function Get-TemplatePath
 Export-ModuleMember -Function @(
     'Get-UserSetting',
     'Set-UserSetting',
-    'Show-OpenFileDialog',
     'Get-TemplatePath'
 )

@@ -5,8 +5,6 @@ Import-Module (Join-Path $PSScriptRoot 'Paths.psm1')
 
 $InformationPreference = 'Continue'
 
-# Works on Windows PowerShell 5.1 and PowerShell 7.x. (The old "PowerShell 7 only" check was removed.)
-
 function Get-LoggerConfig
 {
     <#
