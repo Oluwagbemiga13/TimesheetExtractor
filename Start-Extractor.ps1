@@ -53,7 +53,7 @@ if (-not $IsLinux -and (Get-Command -Name Unblock-File -ErrorAction SilentlyCont
 }
 
 # Load order matters: each module imports the ones it needs, already loaded here.
-foreach ($moduleName in @('Paths', 'Logger', 'Errors', 'ErrorHelp', 'Config', 'UserSettings', 'Period', 'Secret-Manager', 'WebSession', 'Extraction', 'ExcelWriter'))
+foreach ($moduleName in @('Paths', 'Logger', 'Errors', 'ErrorHelp', 'Config', 'UserSettings', 'Period', 'Secret-Manager', 'WebSession', 'Extraction', 'ExcelWriter', 'Review'))
 {
     Import-Module (Join-Path (Join-Path $PSScriptRoot "modules") "$moduleName.psm1") -Force
 }
@@ -71,6 +71,7 @@ function Show-FinishedMessage
         [string]$Path,
         $Period,
         [int]$RowCount,
+        $Review,
         [switch]$OpenFolder
     )
     $line = '=' * 64
@@ -94,9 +95,23 @@ function Show-FinishedMessage
     Write-Host ""
     Write-Host "  Pay period : $( $Period.Description )"
     Write-Host "  Entries    : $RowCount"
+    if ($Review -and $RowCount -gt 0)
+    {
+        $inv = [System.Globalization.CultureInfo]::InvariantCulture
+        $dayWord = 'days'
+        if ($Review.DaysWorked -eq 1)
+        {
+            $dayWord = 'day'
+        }
+        Write-Host "  Total hours: $( $Review.TotalHours.ToString('0.##', $inv) ) on $( $Review.DaysWorked ) $dayWord"
+    }
     Write-Host "  File name  : $fileName"
     Write-Host "  Saved in   : $folder"
     Write-Host ""
+    if ($Review -and $RowCount -gt 0)
+    {
+        Show-TimesheetReview -Review $Review
+    }
     if ($RowCount -eq 0)
     {
         Write-Host "  No hours were found in the timesheet app for this pay period," -ForegroundColor Yellow
@@ -270,7 +285,18 @@ try
 
     # --- 4. Write a copy of the template, then tell the user where it is. ---
     $outputPath = Write-TimesheetExcel -TemplatePath $templatePath -Period $period -Rows $rows -ProjectNames $projectNames -Config $config.excel
-    Show-FinishedMessage -Path $outputPath -Period $period -RowCount $rows.Count -OpenFolder:(-not $NoOpenFolder)
+    # Quick check of totals and odd entries, shown in the DONE box. It must never stop a run
+    # that has already written the spreadsheet.
+    $review = $null
+    try
+    {
+        $review = Get-TimesheetReview -Rows $rows -Period $period -ProjectNames $projectNames
+    }
+    catch
+    {
+        Write-Log -Message "Quick check skipped: $( $_.Exception.Message )" -Level "WARN"
+    }
+    Show-FinishedMessage -Path $outputPath -Period $period -RowCount $rows.Count -Review $review -OpenFolder:(-not $NoOpenFolder)
 
     Write-Log -Message "=== Finished ===" -Level "INFO"
 }

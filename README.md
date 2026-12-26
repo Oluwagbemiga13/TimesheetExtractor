@@ -21,6 +21,7 @@ or [Getting started on a Mac](#getting-started-on-a-mac) step by step.
 - [Getting started on a Mac](#getting-started-on-a-mac)
 - [Updating to a newer version](#updating-to-a-newer-version)
 - [Everyday use](#everyday-use)
+  - [The quick check](#the-quick-check)
 - [What gets filled in](#what-gets-filled-in)
 - [Options for advanced users](#options-for-advanced-users)
 - [Settings](#settings)
@@ -126,9 +127,20 @@ the folder with your new timesheet already selected:
 
   Pay period : 1/12/2026 - 15/12/2026
   Entries    : 9
+  Total hours: 76.5 on 9 days
   File name  : Timesheet - Smith 1.12-15.12.xlsx
   Saved in   : C:\Users\you\Documents\TimesheetExtractor-main\timesheets
+
+  Quick check:
+  - No entry on 1 workday: Mon 8/12
+    Fine if that was a holiday or day off. If not, add the hours
+    in the timesheet app and run the program again.
+  - Wed 10/12: 13.5 hours in one entry (06:00-19:30). Is that
+    right?
 ```
+
+The **Quick check** lists things worth a second look before you hand the
+timesheet in. See [The quick check](#the-quick-check).
 
 Double-click the file to open it, check it, and hand it in as usual. Finished
 timesheets are always in the `timesheets` folder inside the program folder.
@@ -252,6 +264,26 @@ After that the program works on its own. Your filled-in timesheet is saved in
 the `timesheets` folder inside the program folder. The file is named after your
 spreadsheet, with the dates of the pay period, for example
 `Timesheet - Smith 16.11-30.11.xlsx`.
+
+
+### The quick check
+
+At the end, under the green **DONE!** message, the program shows the total
+hours and a short check of the pay period. It lists:
+
+- **Workdays with no entry.** Monday to Friday only, and only days up to
+  today. These are often holidays or days off, so they are not errors. If you
+  did work that day, add the hours in the timesheet app and run the program
+  again.
+- **Very long entries**, over 12 hours in one entry.
+- **Entries with times that do not add up**: no start or end time, ending
+  before they start, or two entries on the same day that overlap.
+- **Entries without a project or task**, or with a project that has no name
+  in the timesheet app.
+
+If nothing stands out, it says "Nothing unusual found." The check changes
+nothing in the spreadsheet; it only points things out. Everything it lists is
+also written to the log file.
 
 
 ## What gets filled in
@@ -451,6 +483,7 @@ TimesheetExtractor\
     WebSession.psm1                         Signs in and calls the app without a browser
     Extraction.psm1                         Downloads timesheet entries and project names
     ExcelWriter.psm1                        Fills in the copy of the spreadsheet
+    Review.psm1                             The quick check shown at the end
   lib\ImportExcel\                          Spreadsheet library (see below)
   timesheets\                               Your finished timesheets (created on first run)
   logs\                                     Log files (created on first run)
