@@ -155,8 +155,7 @@ function Get-ErrorHelp
                 $title = "The file you chose is not an Excel (.xlsx) spreadsheet."
             }
             $steps = @(
-                "Open the 'config' folder inside the program folder and delete the file 'user-settings.json', if it is there.",
-                "Run the program again. A window opens: choose your own timesheet .xlsx file and click Open."
+                "Run the program again. When the window opens, choose your own timesheet .xlsx file and click Open."
             )
             break
         }

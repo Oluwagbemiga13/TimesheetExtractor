@@ -98,6 +98,12 @@ will not work there.
 
 1. **Your timesheet spreadsheet.** A window opens: find your own timesheet
    `.xlsx` file, click it, and click **Open**. The program remembers it.
+
+   If you pick the wrong file, the program says so in red, for example
+   "It has no sheet called 'Timesheet', so it is probably not your timesheet
+   template." Press any key and the window opens again, so you can choose the
+   right file. The same happens when the spreadsheet you used last time was
+   moved, deleted or renamed.
 2. **Which month and pay period.** Type a number and press Enter, or just
    press Enter to take the suggestion. See [Everyday use](#everyday-use).
 3. **Your login for the timesheet app.** Type your email address and press
@@ -407,7 +413,8 @@ The table below lists the same problems for reference.
 | "The site did not return a sign-in token" or the sign-in stops working after an app update | The app's sign-in has probably changed. Send the detailed log to whoever maintains the program. |
 | "The file is open in another program"               | Close the timesheet in Excel and run the program again.                    |
 | "There are N rows but the template only has room for 23" | Split the period, or add rows to your spreadsheet and update `excel.lastRow`. |
-| Wrong spreadsheet used                              | Run with `-ChangeTemplate`, or delete `config\user-settings.json`.         |
+| "This spreadsheet cannot be used"                   | The file you chose is not your timesheet, is not an `.xlsx` file, or cannot be opened. Press any key and choose the right file in the window that opens. |
+| A different, valid spreadsheet should be used       | Run with `-ChangeTemplate`, or delete `config\user-settings.json`, to choose again. |
 | Mac: "PowerShell 7 is not installed"                | Install it once, see [Getting started on a Mac](#getting-started-on-a-mac).              |
 | Mac: "cannot be opened" or "unidentified developer" | Right-click the file and choose **Open**, or use **Open Anyway** in System Settings > Privacy & Security. |
 | Mac: "you do not have appropriate access privileges" | Run `chmod +x` on the `.command` files, see [Getting started on a Mac](#getting-started-on-a-mac). |

@@ -199,7 +199,12 @@ try
     }
 
     # --- 1. Template, pay period and login first, so the user answers everything up front. ---
-    $templatePath = Get-TemplatePath -Change:$ChangeTemplate
+    # A file that is not the timesheet template (missing sheet, wrong type) is explained and
+    # the user simply chooses again, also when it was saved on an earlier run.
+    $templatePath = Get-TemplatePath -Change:$ChangeTemplate -Validate {
+        param ($candidate)
+        Test-TimesheetTemplate -Path $candidate -Config $config.excel
+    }
 
     if ($Year -or $Month -or $Half)
     {

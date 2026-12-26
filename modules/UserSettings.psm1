@@ -183,6 +183,72 @@ function Show-OpenFileDialog
     }
 }
 
+function Read-TemplateChoice
+{
+    # Opens the file window (or asks for a typed path when there is none) and returns the
+    # chosen path, or $null when the user cancelled.
+    Write-Host ""
+    Write-Host "Please choose your timesheet Excel file (your own template with your name and rates)."
+    try
+    {
+        return Show-OpenFileDialog -Title "Choose your timesheet template" -Filter "Excel workbook (*.xlsx)|*.xlsx"
+    }
+    catch
+    {
+        Write-Log -Message "Could not open the file window ($( $_.Exception.Message )). Asking for the path instead." -Level "WARN"
+        # "$( ... )" gives an empty string, not $null, when there is no input at all.
+        $path = "$( Read-Host "Full path of your timesheet .xlsx file (you can drag the file into this window)" )"
+        # Dragging a file into a Mac terminal adds quotes or backslashes before spaces.
+        $path = $path.Trim().Trim('"', "'")
+        if (-not $path)
+        {
+            return $null
+        }
+        if ((Get-Platform) -ne 'Windows')
+        {
+            $path = $path -replace '\\(.)', '$1'
+        }
+        return (Resolve-ProjectPath -Path $path)
+    }
+}
+
+function Show-TemplateProblem
+{
+    # Tells the user in red why a spreadsheet cannot be used, and waits for a key press
+    # before the file window opens again.
+    param (
+        [string]$Path,
+        [string]$Reason
+    )
+    $line = "=" * 64
+    Write-Host ""
+    Write-Host $line -ForegroundColor Red
+    Write-Host "  This spreadsheet cannot be used." -ForegroundColor Red
+    Write-Host $line -ForegroundColor Red
+    if ($Path)
+    {
+        Write-Host "  File: $Path" -ForegroundColor DarkGray
+    }
+    # Wrap long sentences at about 60 characters, at spaces.
+    foreach ($text in (($Reason -replace '(.{1,60})(\s+|$)', "`$1`n").TrimEnd() -split "`n"))
+    {
+        Write-Host "  $text" -ForegroundColor Red
+    }
+    Write-Host ""
+    Write-Host "  Press any key to choose the right spreadsheet (your own timesheet .xlsx)." -ForegroundColor Yellow
+    Write-Host "  To stop instead, close this window." -ForegroundColor Yellow
+    Write-Host $line -ForegroundColor Red
+    try
+    {
+        $null = $Host.UI.RawUI.ReadKey('NoEcho,IncludeKeyDown')
+    }
+    catch
+    {
+        # No real console (input redirected, some editors): Enter works everywhere.
+        $null = Read-Host "Press Enter"
+    }
+}
+
 function Get-TemplatePath
 {
     <#
@@ -190,66 +256,106 @@ function Get-TemplatePath
     Returns the user's Excel template, asking for it on the first run.
 
     .DESCRIPTION
-    Uses the saved path from user-settings.json if the file still exists.
+    Uses the saved path from user-settings.json if that file can still be used.
     Otherwise (or with -Change) opens a file window so the user can pick their
     own timesheet template, then remembers the choice. Falls back to typing
     the path if no window can be shown.
+    When the chosen (or saved) file cannot be used - it is missing, not an .xlsx
+    file, or the -Validate check rejects it - the user is told why in red, presses
+    a key, and chooses again. Only a usable file is saved.
 
     .PARAMETER Change
     Ask again even if a template is saved.
+
+    .PARAMETER Validate
+    Optional check run on the path. Returns $null when the file is fine, otherwise
+    a sentence for the user that says what is wrong with it.
+
+    .PARAMETER MaxAttempts
+    How many times to ask before giving up (stops an endless loop when nobody
+    is there to answer).
 
     .OUTPUTS
     System.String (full path of the .xlsx file)
 
     .EXAMPLE
-    $template = Get-TemplatePath
+    $template = Get-TemplatePath -Validate { param($p) Test-TimesheetTemplate -Path $p }
     #>
     param (
-        [switch]$Change
+        [switch]$Change,
+        [scriptblock]$Validate,
+        [int]$MaxAttempts = 5
     )
 
+    $path = $null
+    $fromSettings = $false
     $settings = Get-UserSetting
     if (-not $Change -and $settings.PSObject.Properties['templatePath'] -and $settings.templatePath)
     {
-        if (Test-Path -LiteralPath $settings.templatePath)
-        {
-            Write-Log -Message "Using Excel template $( $settings.templatePath )" -Level "INFO"
-            return $settings.templatePath
-        }
-        Write-Log -Message "Saved Excel template no longer exists: $( $settings.templatePath ). Please choose it again." -Level "WARN"
+        $path = [string]$settings.templatePath
+        $fromSettings = $true
     }
 
-    Write-Host ""
-    Write-Host "Please choose your timesheet Excel file (your own template with your name and rates)."
-    $path = $null
-    try
+    $attempt = 0
+    while ($true)
     {
-        $path = Show-OpenFileDialog -Title "Choose your timesheet template" -Filter "Excel workbook (*.xlsx)|*.xlsx"
-    }
-    catch
-    {
-        Write-Log -Message "Could not open the file window ($( $_.Exception.Message )). Asking for the path instead." -Level "WARN"
-        $path = [string](Read-Host "Full path of your timesheet .xlsx file (you can drag the file into this window)")
-        # Dragging a file into a Mac terminal adds quotes or backslashes before spaces.
-        $path = $path.Trim().Trim('"', "'")
-        if ((Get-Platform) -ne 'Windows')
+        if (-not $fromSettings)
         {
-            $path = $path -replace '\\(.)', '$1'
+            $attempt++
+            if ($attempt -gt $MaxAttempts)
+            {
+                throw "No timesheet template chosen."
+            }
+            $path = Read-TemplateChoice
         }
-        $path = Resolve-ProjectPath -Path $path
+
+        $reason = $null
+        if (-not $path)
+        {
+            $reason = "No file was chosen."
+        }
+        elseif (-not (Test-Path -LiteralPath $path -PathType Leaf))
+        {
+            if ($fromSettings)
+            {
+                $reason = "The spreadsheet you used last time was moved or deleted."
+            }
+            else
+            {
+                $reason = "The file does not exist."
+            }
+        }
+        elseif ([System.IO.Path]::GetExtension($path).ToLowerInvariant() -ne '.xlsx')
+        {
+            $reason = "It is not an Excel .xlsx file. If your timesheet is an older .xls file, open it in Excel and save it as 'Excel Workbook (.xlsx)'."
+        }
+        else
+        {
+            $path = (Resolve-Path -LiteralPath $path).ProviderPath
+            if ($Validate)
+            {
+                $reason = & $Validate $path
+            }
+        }
+
+        if (-not $reason)
+        {
+            break
+        }
+        Write-Log -Message "Excel template not usable ($path): $reason" -Level "WARN" -NoConsole
+        Show-TemplateProblem -Path $path -Reason $reason
+        $fromSettings = $false
     }
 
-    if (-not $path)
+    if ($fromSettings)
     {
-        throw "No timesheet template chosen."
+        Write-Log -Message "Using Excel template $path" -Level "INFO"
     }
-    if (-not (Test-Path -LiteralPath $path) -or [System.IO.Path]::GetExtension($path).ToLowerInvariant() -ne '.xlsx')
+    else
     {
-        throw "Not an existing .xlsx file: $path"
+        Set-UserSetting -Name "templatePath" -Value $path
+        Write-Log -Message "Excel template set to $path" -Level "INFO"
     }
-    $path = (Resolve-Path -LiteralPath $path).ProviderPath
-    Set-UserSetting -Name "templatePath" -Value $path
-    Write-Log -Message "Excel template set to $path" -Level "INFO"
     return $path
 }
 

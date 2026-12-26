@@ -426,7 +426,80 @@ function Write-TimesheetExcel
     return $outputPath
 }
 
+function Test-TimesheetTemplate
+{
+    <#
+    .SYNOPSIS
+    Checks that a spreadsheet looks like the timesheet template.
+
+    .DESCRIPTION
+    Opens the file (read-only, nothing is changed) and checks that it has the
+    timesheet sheet named in config.json (excel.sheet, default "Timesheet").
+
+    .PARAMETER Path
+    The .xlsx file to check.
+
+    .PARAMETER Config
+    The "excel" section of config.json (optional).
+
+    .OUTPUTS
+    $null when the file can be used, otherwise a sentence for the user that
+    says what is wrong.
+
+    .EXAMPLE
+    $problem = Test-TimesheetTemplate -Path $path -Config $config.excel
+    #>
+    param (
+        [Parameter(Mandatory = $true)]
+        [string]$Path,
+
+        [Parameter(Mandatory = $false)]
+        $Config
+    )
+
+    $sheetName = "Timesheet"
+    if ($Config -and $Config.sheet)
+    {
+        $sheetName = $Config.sheet
+    }
+
+    Import-ImportExcel
+    $package = $null
+    $stream = $null
+    try
+    {
+        # Read through a shared stream, so a template that is open in Excel can still be checked.
+        $stream = [System.IO.File]::Open($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+        $package = [OfficeOpenXml.ExcelPackage]::new($stream)
+        $names = @($package.Workbook.Worksheets | ForEach-Object { $_.Name })
+    }
+    catch
+    {
+        Write-Log -Message "Could not open $( $Path ): $( $_.Exception.Message )" -Level "DEBUG"
+        return "It could not be opened. It may be damaged or protected with a password."
+    }
+    finally
+    {
+        if ($package)
+        {
+            $package.Dispose()
+        }
+        if ($stream)
+        {
+            $stream.Dispose()
+        }
+    }
+
+    if ($names -notcontains $sheetName)
+    {
+        Write-Log -Message "Sheets in $( $Path ): $( $names -join ', ' )" -Level "DEBUG"
+        return "It has no sheet called '$sheetName', so it is probably not your timesheet template."
+    }
+    return $null
+}
+
 # Only these functions are visible to code that imports this module; the rest are helpers.
 Export-ModuleMember -Function @(
-    'Write-TimesheetExcel'
+    'Write-TimesheetExcel',
+    'Test-TimesheetTemplate'
 )
