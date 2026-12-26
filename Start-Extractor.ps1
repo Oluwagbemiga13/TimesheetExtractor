@@ -33,7 +33,10 @@ param (
     [int]$Half,
 
     # Do not open the folder with the finished timesheet at the end (e.g. for a scheduled task).
-    [switch]$NoOpenFolder
+    [switch]$NoOpenFolder,
+
+    # Do not look for a newer version on GitHub this time.
+    [switch]$SkipUpdateCheck
 )
 
 # Files downloaded or unzipped from the internet are marked as such: "blocked" on Windows, where
@@ -53,7 +56,7 @@ if (-not $IsLinux -and (Get-Command -Name Unblock-File -ErrorAction SilentlyCont
 }
 
 # Load order matters: each module imports the ones it needs, already loaded here.
-foreach ($moduleName in @('Paths', 'Logger', 'Errors', 'ErrorHelp', 'Config', 'UserSettings', 'Period', 'Secret-Manager', 'WebSession', 'Extraction', 'ExcelWriter', 'Review'))
+foreach ($moduleName in @('Paths', 'Logger', 'Errors', 'ErrorHelp', 'Config', 'UserSettings', 'Period', 'Secret-Manager', 'WebSession', 'Extraction', 'ExcelWriter', 'Review', 'Updater'))
 {
     Import-Module (Join-Path (Join-Path $PSScriptRoot "modules") "$moduleName.psm1") -Force
 }
@@ -183,6 +186,41 @@ try
     $config = Import-Config
     # The config holds no secrets (those are in secret.json or the Keychain), so it is safe to log.
     Write-Log -Message "Configuration: $( ConvertTo-Json -InputObject $config -Depth 10 -Compress )" -Level "DEBUG"
+
+    # --- 0. Newer version on GitHub? Asks first; silent when offline. After an update, the new
+    # version is started in a fresh PowerShell (so its modules load cleanly) with the same options.
+    $version = Get-VersionInfo
+    if ($version)
+    {
+        Write-Log -Message "Program version $( $version.version )" -Level "INFO"
+    }
+    if (-not $SkipUpdateCheck -and (Invoke-UpdateCheck -Config $config))
+    {
+        $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'Start-Extractor.ps1'), '-SkipUpdateCheck')
+        foreach ($name in $PSBoundParameters.Keys)
+        {
+            $value = $PSBoundParameters[$name]
+            if ($name -eq 'SkipUpdateCheck')
+            {
+                continue
+            }
+            if ($value -is [System.Management.Automation.SwitchParameter])
+            {
+                if ($value.IsPresent)
+                {
+                    $arguments += "-$name"
+                }
+            }
+            else
+            {
+                $arguments += @("-$name", [string]$value)
+            }
+        }
+        Write-Host "Starting the new version..."
+        Write-Host ""
+        & (Get-Process -Id $PID).Path @arguments
+        exit $LASTEXITCODE
+    }
 
     if ($config.api -and $config.api.baseUrl)
     {

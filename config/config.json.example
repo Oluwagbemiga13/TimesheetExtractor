@@ -23,6 +23,10 @@
     "firstRow": 6,
     "lastRow": 28
   },
+  "update": {
+    "checkAtStart": true,
+    "timeoutSec": 3
+  },
   "logging": {
     "level": "INFO",
     "file": "./logs/timesheet.log",

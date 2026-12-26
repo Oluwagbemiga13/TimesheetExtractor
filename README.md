@@ -218,14 +218,34 @@ Finder into the Terminal window, press Return, and double-click again.
 
 ## Updating to a newer version
 
-1. Download and unzip the new version as in Step 1 and 2 above.
-2. From the `config` folder of your old copy, copy these files into the
-   `config` folder of the new copy (those that exist):
-   `user-settings.json` (which spreadsheet you use) and, on Windows,
-   `secret.json` (your saved login). If you skip this, the program simply
-   asks for them again.
-3. Move your old `timesheets` folder into the new copy if you want to keep
-   your finished timesheets in one place, then delete the old copy.
+The program keeps itself up to date. When it starts, it checks this GitHub
+page for a newer version. This takes a moment and nothing about you is sent.
+If there is a newer version, it asks:
+
+```
+  A new version of the program is available: 1.1.0 (you have 1.0.0).
+  What's new: Shows total hours at the end.
+  Update now? (Y/N):
+```
+
+Type `Y` and press Enter. The program downloads the new version, replaces its
+own files and starts again by itself, so you can carry on as usual. Your
+login, your settings, your chosen spreadsheet and your finished timesheets are
+kept. Type `N` to keep using the current version; it asks again next time.
+
+If the update does not work (for example, the internet connection drops), the
+program says so, puts everything back as it was and carries on with your
+current version. When there is no internet connection, or GitHub cannot be
+reached, the check is skipped without a message.
+
+The previous version's files are kept in the `backup` folder (the last three
+updates), in case they are ever needed.
+
+**Updating by hand.** If the automatic update is not possible, for example on
+a computer that blocks GitHub, download and unzip the new version as in
+Step 1 and 2 above. Then copy `config\user-settings.json` and, on Windows,
+`config\secret.json` from the old folder into the new one (if you skip this,
+the program simply asks again), and move your `timesheets` folder across.
 
 
 ## Everyday use
@@ -336,6 +356,7 @@ powershell -ExecutionPolicy Bypass -File .\Start-Extractor.ps1 [options]
 | `-ChangeTemplate`             | Asks for the timesheet spreadsheet again                            |
 | `-ResetCredentials`           | Asks for the username and password again                            |
 | `-NoOpenFolder`               | Does not open the folder with the finished timesheet at the end     |
+| `-SkipUpdateCheck`            | Does not look for a newer version this time                         |
 | `-DebugLog`                   | Writes a detailed log of every step (see Troubleshooting)           |
 
 `Create Timesheet (detailed log).cmd` is a shortcut for running with `-DebugLog`.
@@ -361,6 +382,8 @@ with Notepad. Most people never need to change it.
 | `period.firstHalfEndDay`         | Last day of the first pay period (15)                                   |
 | `excel.outputFolder`             | Folder for finished timesheets (`timesheets`)                           |
 | `excel.sheet`, `excel.firstRow`, `excel.lastRow` | Where in the spreadsheet the entries go                 |
+| `update.checkAtStart`            | `true` to look for a newer version at start, `false` to never look      |
+| `update.timeoutSec`              | How long the check may wait for GitHub, in seconds (3)                  |
 | `logging.level`                  | `INFO` for normal use, `DEBUG` for a detailed log                       |
 | `logging.maxSizeMB`, `logging.keepSizeMB` | When the log file is bigger than `maxSizeMB` (default `1`) at start, only its newest `keepSizeMB` (default `0.25`) are kept. Fractions are allowed. If they are missing from `config.json`, the values in `config.json.example` are used |
 
@@ -406,7 +429,9 @@ the web app's addresses, and carries on as normal. No setup is needed.
   connection each time it runs. The session is kept in memory only and is
   gone when the program closes; nothing about it is saved to disk.
 - **Your data stays on your computer.** The program only talks to the timesheet
-  app. Timesheets, logs and settings are saved locally.
+  app, and to GitHub to look for a newer version. That check is a plain
+  download of the public file `version.json`; nothing about you or your
+  timesheets is sent. Timesheets, logs and settings are saved locally.
 
 
 ## Troubleshooting
@@ -468,6 +493,7 @@ TimesheetExtractor\
   Create Timesheet.command                  Double-click to run (Mac)
   Create Timesheet (detailed log).command   Same, with a detailed log
   Start-Extractor.ps1                       Main script: runs the steps in order
+  version.json                              Version number, used by the automatic update
   config\
     config.json                             Settings (created on first run, not kept in Git)
     config.json.example                     Example settings
@@ -484,6 +510,7 @@ TimesheetExtractor\
     Extraction.psm1                         Downloads timesheet entries and project names
     ExcelWriter.psm1                        Fills in the copy of the spreadsheet
     Review.psm1                             The quick check shown at the end
+    Updater.psm1                              Automatic update from GitHub
   lib\ImportExcel\                          Spreadsheet library (see below)
   timesheets\                               Your finished timesheets (created on first run)
   logs\                                     Log files (created on first run)
@@ -508,6 +535,39 @@ TimesheetExtractor\
   plain-language text by matching the error message, so when you change the
   text of a `throw` in another module, update the matching pattern in
   `Get-ErrorHelp` too. Unmatched errors get a general message.
+- The launchers are written so that they can be replaced while they run:
+  `cmd.exe` and bash both read a script piece by piece, so the `.cmd` files
+  do all their work on one line (ending with `exit /b`) and the `.command`
+  file wraps everything in a function. Keep it that way, or an update can
+  make the running launcher continue at the wrong place.
+
+### Publishing a new version
+
+Colleagues get a new version automatically once it is on the `main` branch.
+
+1. Make and test your changes.
+2. In `version.json`, raise `version` (three numbers, for example `1.0.0` to
+  `1.1.0`) and write one short sentence in `notes` about what is new. It is
+  shown to users before they update.
+3. Commit and push to `main`.
+
+Users are offered the update the next time they start the program (GitHub may
+take a few minutes to show the new `version.json`). Only a higher version
+number triggers it, so pushes without a version change, such as README fixes,
+reach users with the next numbered version.
+
+How the update works: `Updater.psm1` downloads `version.json` from
+`raw.githubusercontent.com` (waiting at most `update.timeoutSec`), and on Yes
+the ZIP of the branch from `codeload.github.com`. The ZIP is unpacked to a
+temporary folder and checked (version matches, main files present, every
+script parses). Then each program file is moved into
+`backup\before-update-<old version>-<time>` and the new one copied in; files
+in `modules` and `lib` that the new version no longer has are moved away too.
+User files (`config.json`, `secret.json`, `user-settings.json`, `timesheets`,
+`logs`, `backup`) are never touched. If any step fails, every file is moved
+back. The `.command` files get their executable bit set again on a Mac. A
+folder with a `.git` folder is never updated, so your own working copy is
+safe; update it with Git as usual.
 - Operating system differences are handled in one place where possible:
   `Get-Platform` (in `Paths.psm1`) returns `Windows`, `MacOS` or `Linux`. On
   macOS the login is kept in
