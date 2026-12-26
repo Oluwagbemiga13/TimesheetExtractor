@@ -26,6 +26,8 @@
   "logging": {
     "level": "INFO",
     "file": "./logs/timesheet.log",
-    "console": true
+    "console": true,
+    "maxSizeMB": 5,
+    "keepSizeMB": 1
   }
 }

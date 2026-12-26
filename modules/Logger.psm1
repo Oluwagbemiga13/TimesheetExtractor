@@ -103,6 +103,93 @@ class Log
 }
 
 
+function Limit-LogFileSize
+{
+    <#
+    .SYNOPSIS
+    Shortens the log file when it has grown too big, keeping its newest part.
+
+    .DESCRIPTION
+    When the file is larger than MaxBytes, only its last KeepBytes are kept.
+    The cut is moved forward to the start of the next line, so the file still
+    begins with a whole log line. Only the part that is kept is read (the file
+    is not loaded as a whole), so this is fast even for a very large file.
+    The kept part is written to a temporary file first, which then replaces the
+    log, so a failure halfway leaves the old log as it was.
+
+    .PARAMETER Path
+    Full path of the log file.
+
+    .PARAMETER MaxBytes
+    Size above which the file is shortened. Default 5 MB.
+
+    .PARAMETER KeepBytes
+    How much of the end of the file to keep. Default 1 MB.
+
+    .OUTPUTS
+    System.Boolean - $true when the file was shortened.
+
+    .EXAMPLE
+    Limit-LogFileSize -Path "C:\Tools\TimesheetExtractor\logs\timesheet.log"
+    #>
+    param (
+        [Parameter(Mandatory = $true)]
+        [string]$Path,
+        [long]$MaxBytes = 5MB,
+        [long]$KeepBytes = 1MB
+    )
+
+    $file = [System.IO.FileInfo]::new($Path)
+    if (-not $file.Exists -or $file.Length -le $MaxBytes -or $KeepBytes -ge $file.Length)
+    {
+        return $false
+    }
+
+    $tempPath = "$Path.tmp"
+    $source = $null
+    $target = $null
+    try
+    {
+        $source = [System.IO.FileStream]::new($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+        [void]$source.Seek(-$KeepBytes, [System.IO.SeekOrigin]::End)
+
+        # Skip the rest of the line that the cut falls into. Bytes after a line break (0x0A)
+        # always start a whole UTF-8 character, so no character is cut in half either.
+        $byte = $source.ReadByte()
+        while ($byte -ne -1 -and $byte -ne 10)
+        {
+            $byte = $source.ReadByte()
+        }
+
+        $target = [System.IO.FileStream]::new($tempPath, [System.IO.FileMode]::Create, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None)
+        # The kept text has no byte order mark; Add-Content and log readers do not need one.
+        $source.CopyTo($target)
+    }
+    finally
+    {
+        if ($target)
+        {
+            $target.Dispose()
+        }
+        if ($source)
+        {
+            $source.Dispose()
+        }
+    }
+    # Replace in one step (same folder, so it is a rename on every system). No backup file:
+    # [NullString]::Value, because PowerShell would turn $null into "" for a string argument.
+    try
+    {
+        [System.IO.File]::Replace($tempPath, $Path, [NullString]::Value)
+    }
+    catch
+    {
+        Remove-Item -LiteralPath $tempPath -Force -ErrorAction SilentlyContinue
+        throw
+    }
+    return $true
+}
+
 function New-Logger
 {
     <#
@@ -148,6 +235,33 @@ function New-Logger
     {
         Write-Verbose "Log file does not exist. Creating new log file at: $LogFile"
         New-Item -Path $LogFile -ItemType File -Force | Out-Null
+    }
+    elseif (-not $script:LogSizeChecked)
+    {
+        # Once per run, at start: keep the log from growing without end.
+        $script:LogSizeChecked = $true
+        $maxMB = 5
+        $keepMB = 1
+        if ($script:config.logging.PSObject.Properties['maxSizeMB'] -and $script:config.logging.maxSizeMB)
+        {
+            $maxMB = [double]$script:config.logging.maxSizeMB
+        }
+        if ($script:config.logging.PSObject.Properties['keepSizeMB'] -and $script:config.logging.keepSizeMB)
+        {
+            $keepMB = [double]$script:config.logging.keepSizeMB
+        }
+        try
+        {
+            if (Limit-LogFileSize -Path $LogFile -MaxBytes ([long]($maxMB * 1MB)) -KeepBytes ([long]($keepMB * 1MB)))
+            {
+                Write-Log -Message "The log file was larger than $maxMB MB; older entries were removed, the newest $keepMB MB were kept." -Level "INFO"
+            }
+        }
+        catch
+        {
+            # A log that cannot be shortened (e.g. open in another program) must not stop the run.
+            Write-Log -Message "Could not shorten the log file: $( $_.Exception.Message )" -Level "WARN"
+        }
     }
 }
 
