@@ -21,8 +21,18 @@ for candidate in pwsh /usr/local/bin/pwsh /opt/homebrew/bin/pwsh /usr/local/micr
 done
 
 if [ -z "$PWSH" ]; then
-    echo "PowerShell 7 is not installed on this Mac. It is free and needs to be installed once."
-    echo "The Microsoft download page opens now. Install it, then double-click this file again."
+    RED=$'\033[31m'; YELLOW=$'\033[33m'; RESET=$'\033[0m'
+    echo
+    echo "${RED}================================================================${RESET}"
+    echo "${RED}  PROBLEM: PowerShell is not installed on this Mac.${RESET}"
+    echo "${RED}================================================================${RESET}"
+    echo
+    echo "${YELLOW}  What to do:${RESET}"
+    echo "  1. The Microsoft download page opens now. Download the installer"
+    echo "     (.pkg): arm64 for Apple M1/M2/M3 Macs, x64 for Intel Macs."
+    echo "  2. Open the downloaded file and click through the installer."
+    echo "  3. Double-click 'Create Timesheet.command' again."
+    echo "${RED}================================================================${RESET}"
     open "https://learn.microsoft.com/powershell/scripting/install/install-powershell-on-macos"
     echo
     read -n 1 -s -r -p "Press any key to close this window."

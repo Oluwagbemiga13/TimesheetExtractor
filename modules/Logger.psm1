@@ -208,6 +208,10 @@ function Write-Log
     .PARAMETER Level
     Severity level of the entry. One of: DEBUG, INFO, WARN, ERROR. Defaults to INFO.
 
+    .PARAMETER NoConsole
+    Write the entry to the log file only, e.g. when the user is shown the same thing in
+    another form.
+
     .OUTPUTS
     None
 
@@ -220,7 +224,8 @@ function Write-Log
     param (
         [string]$Message,
         [ValidateSet("DEBUG", "INFO", "WARN", "ERROR")]
-        [string]$Level = "INFO"
+        [string]$Level = "INFO",
+        [switch]$NoConsole
     )
 
     if (-not (Test-Path variable:script:Logger))
@@ -262,7 +267,7 @@ function Write-Log
     $logLine = $logEntry.toMessage()
     Write-Verbose "Writing log entry: $logLine"
     Add-Content -Path $script:Logger.LogFile -Value $logLine -Encoding UTF8
-    if ($script:config.logging.console)
+    if ($script:config.logging.console -and -not $NoConsole)
     {
         switch ($Level)
         {
@@ -282,3 +287,18 @@ function Write-Log
     }
 }
 
+function Get-LogFilePath
+{
+    <#
+    .SYNOPSIS
+    Returns the full path of the log file, or $null before the logger is set up.
+
+    .EXAMPLE
+    Write-Host "Log file: $( Get-LogFilePath )"
+    #>
+    if (Test-Path variable:script:Logger)
+    {
+        return $script:Logger.LogFile
+    }
+    return $null
+}

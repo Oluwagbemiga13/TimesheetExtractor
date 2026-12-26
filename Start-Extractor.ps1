@@ -53,7 +53,7 @@ if (-not $IsLinux -and (Get-Command -Name Unblock-File -ErrorAction SilentlyCont
 }
 
 # Load order matters: each module imports the ones it needs, already loaded here.
-foreach ($moduleName in @('Paths', 'Logger', 'Errors', 'Config', 'UserSettings', 'Period', 'Secret-Manager', 'WebSession', 'Extraction', 'ExcelWriter'))
+foreach ($moduleName in @('Paths', 'Logger', 'Errors', 'ErrorHelp', 'Config', 'UserSettings', 'Period', 'Secret-Manager', 'WebSession', 'Extraction', 'ExcelWriter'))
 {
     Import-Module (Join-Path (Join-Path $PSScriptRoot "modules") "$moduleName.psm1") -Force
 }
@@ -145,6 +145,7 @@ function Show-FinishedMessage
 
 $exitCode = 0
 $web = $null
+$baseUrl = $null
 try
 {
     if ($DebugLog)
@@ -168,7 +169,6 @@ try
     # The config holds no secrets (those are in secret.json or the Keychain), so it is safe to log.
     Write-Log -Message "Configuration: $( ConvertTo-Json -InputObject $config -Depth 10 -Compress )" -Level "DEBUG"
 
-    $baseUrl = $null
     if ($config.api -and $config.api.baseUrl)
     {
         $baseUrl = [string]$config.api.baseUrl
@@ -231,17 +231,19 @@ try
         catch [TimesheetExtractor.LoginFailedException]
         {
             $loginError = $_
-            Write-Log -Message $loginError.Exception.Message -Level "ERROR"
+            Write-Log -Message $loginError.Exception.Message -Level "ERROR" -NoConsole
             # Only when the password itself was rejected, and only once: repeated attempts
             # lock the account for 15 minutes.
             if ($loginAttempt -gt 1 -or $loginError.Exception.Message -notmatch 'username or password')
             {
                 throw $loginError
             }
+            Write-Host ""
+            Write-Host "The website did not accept your email or password." -ForegroundColor Red
             $answer = "n"
             try
             {
-                $answer = Read-Host "Login failed. Enter username and password again? (Y/N)"
+                $answer = Read-Host "Enter username and password again? (Y/N)"
             }
             catch
             {
@@ -271,8 +273,10 @@ catch
 {
     $exitCode = 1
     # $_ is the ErrorRecord; .Exception the underlying .NET exception (our typed ones included).
-    Write-Log -Message "$( $_.Exception.GetType().Name ): $( $_.Exception.Message )" -Level "ERROR"
+    # Into the log file only: the user gets the same error, explained, in the red box below.
+    Write-Log -Message "$( $_.Exception.GetType().Name ): $( $_.Exception.Message )" -Level "ERROR" -NoConsole
     Write-Log -Message "Details: $( $_.ScriptStackTrace )" -Level "DEBUG"
+    Show-ErrorMessage -Message $_.Exception.Message -SiteUrl $baseUrl
 }
 finally
 {

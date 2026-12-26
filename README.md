@@ -372,8 +372,32 @@ the web app's addresses, and carries on as normal. No setup is needed.
 
 ## Troubleshooting
 
-When the program fails, the black window shows a message in red, and the same
-message is written to the log file in the `logs` folder.
+When something goes wrong, the program stops and shows a red box that says
+what happened and what to do, for example:
+
+```
+================================================================
+  PROBLEM: the timesheet was not created.
+================================================================
+
+  The timesheet file is open in Excel (or another program).
+
+  What to do:
+  1. Close the timesheet in Excel. If Excel is not open, restart
+     the computer.
+  2. Run the program again.
+
+  Details (for support):
+    The file is open in another program (Excel?). Close it and
+    run again: C:\Users\you\Documents\TimesheetExtractor-main\timesheets\...
+  Log file:
+    C:\Users\you\Documents\TimesheetExtractor-main\logs\timesheet.log
+================================================================
+```
+
+Follow the steps under **What to do**. If that does not help, send the text
+under **Details** and the log file to the person who gave you the program.
+The table below lists the same problems for reference.
 
 | Message or problem                                  | What to do                                                                 |
 |-----------------------------------------------------|----------------------------------------------------------------------------|
@@ -411,6 +435,7 @@ TimesheetExtractor\
     Paths.psm1                              Finds files relative to the program folder
     Logger.psm1                             Writes the log file and coloured console output
     Errors.psm1                             Error types shared by all modules
+    ErrorHelp.psm1                          Plain-language error messages with what to do
     Config.psm1                             Reads config.json
     UserSettings.psm1                       Remembers the chosen spreadsheet; file window
     Period.psm1                             Pay period calculation and menu
@@ -437,6 +462,11 @@ TimesheetExtractor\
   `/api/proxy/projects/get-active-projects`.
 - Spreadsheets are written with the bundled ImportExcel module, which works
   without Excel.
+- Errors end up in the `catch` block of `Start-Extractor.ps1`, which logs them
+  and calls `Show-ErrorMessage` (in `ErrorHelp.psm1`). That module picks the
+  plain-language text by matching the error message, so when you change the
+  text of a `throw` in another module, update the matching pattern in
+  `Get-ErrorHelp` too. Unmatched errors get a general message.
 - Operating system differences are handled in one place where possible:
   `Get-Platform` (in `Paths.psm1`) returns `Windows`, `MacOS` or `Linux`. On
   macOS the login is kept in
