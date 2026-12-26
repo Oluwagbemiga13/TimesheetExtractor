@@ -36,7 +36,11 @@ param (
     [switch]$NoOpenFolder,
 
     # Do not look for a newer version on GitHub this time.
-    [switch]$SkipUpdateCheck
+    [switch]$SkipUpdateCheck,
+
+    # Replace the timesheet for this period without asking, if it already exists
+    # (it is overwritten, so changes made to it by hand are lost).
+    [switch]$ReplaceExisting
 )
 
 # Files downloaded or unzipped from the internet are marked as such: "blocked" on Windows, where
@@ -161,6 +165,34 @@ function Show-FinishedMessage
     Write-Host $line -ForegroundColor Green
 }
 
+function Confirm-ReplaceTimesheet
+{
+    # Asks whether an existing timesheet may be replaced. Default (Enter, or no console) is No.
+    param ([System.IO.FileInfo]$File)
+    $changed = $File.LastWriteTime.ToString('d/M/yyyy HH:mm', [System.Globalization.CultureInfo]::InvariantCulture)
+    $line = '=' * 64
+    Write-Host ""
+    Write-Host $line -ForegroundColor DarkYellow
+    Write-Host "  This timesheet already exists:" -ForegroundColor Yellow
+    Write-Host "    $( $File.Name )" -ForegroundColor Yellow
+    Write-Host "    (last changed $changed)" -ForegroundColor Yellow
+    Write-Host ""
+    Write-Host "  Y: make it again with the latest hours. The current file is"
+    Write-Host "     overwritten, and any changes you made to it by hand are lost."
+    Write-Host "  N: stop, and keep the current file exactly as it is."
+    Write-Host $line -ForegroundColor DarkYellow
+    $answer = $null
+    try
+    {
+        $answer = Read-Host "  Replace it? (Y/N) [N]"
+    }
+    catch
+    {
+        Write-Log -Message "Cannot ask whether to replace the timesheet (non-interactive run); keeping it." -Level "WARN"
+    }
+    return ($null -ne $answer -and ([string]$answer).Trim() -match '^(y|yes)$')
+}
+
 $exitCode = 0
 $web = $null
 $baseUrl = $null
@@ -281,6 +313,22 @@ try
     else
     {
         $period = Select-PayPeriod -FirstHalfEndDay $firstHalfEndDay
+    }
+
+    # Already made for this period? It may have been corrected by hand, so ask before replacing
+    # it. On Yes it is overwritten (only once the new one is complete); on No it is left as it is.
+    $existing = Get-ExistingTimesheet -TemplatePath $templatePath -Period $period -Config $config.excel
+    if ($existing -and -not $ReplaceExisting)
+    {
+        if (-not (Confirm-ReplaceTimesheet -File $existing))
+        {
+            Write-Log -Message "Existing timesheet kept, nothing changed: $( $existing.FullName )" -Level "INFO"
+            Write-Host ""
+            Write-Host "  Nothing was changed. Your timesheet is still here:" -ForegroundColor Green
+            Write-Host "  $( $existing.FullName )"
+            Write-Host ""
+            exit 0
+        }
     }
 
     $credentials = Import-Credentials -RelativeFilePath $secretFile -Purpose $appName -New:$ResetCredentials

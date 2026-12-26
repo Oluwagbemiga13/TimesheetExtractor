@@ -1,6 +1,6 @@
 {
-  "version": "1.0.0",
-  "notes": "First version that can update itself.",
+  "version": "1.0.1",
+  "notes": "Asks before replacing a timesheet you already made for the same pay period, so changes you made by hand are not lost by accident.",
   "repository": "Oluwagbemiga13/TimesheetExtractor",
   "branch": "main"
 }

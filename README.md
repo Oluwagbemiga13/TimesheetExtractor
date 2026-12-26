@@ -21,6 +21,7 @@ or [Getting started on a Mac](#getting-started-on-a-mac) step by step.
 - [Getting started on a Mac](#getting-started-on-a-mac)
 - [Updating to a newer version](#updating-to-a-newer-version)
 - [Everyday use](#everyday-use)
+  - [Making the same pay period again](#making-the-same-pay-period-again)
   - [The quick check](#the-quick-check)
 - [What gets filled in](#what-gets-filled-in)
 - [Options for advanced users](#options-for-advanced-users)
@@ -42,7 +43,9 @@ or [Getting started on a Mac](#getting-started-on-a-mac) step by step.
    entry, and saves it in the `timesheets` folder.
 
 Your original spreadsheet is never changed. If you run the same pay period
-again, the previous copy is replaced, so entries never appear twice.
+again, the program asks before it replaces the timesheet it made last time,
+so changes you made to it by hand are not lost by accident
+(see [Making the same pay period again](#making-the-same-pay-period-again)).
 
 
 ## Requirements
@@ -311,6 +314,32 @@ the `timesheets` folder inside the program folder. The file is named after your
 spreadsheet, with the dates of the pay period, for example
 `Timesheet - Smith 16.11-30.11.xlsx`.
 
+### Making the same pay period again
+
+If a timesheet for the chosen pay period is already in the `timesheets`
+folder, the program asks first, before signing in:
+
+```
+================================================================
+  This timesheet already exists:
+    Timesheet - Smith 16.11-30.11.xlsx
+    (last changed 1/12/2026 09:15)
+
+  Y: make it again with the latest hours. The current file is
+     overwritten, and any changes you made to it by hand are lost.
+  N: stop, and keep the current file exactly as it is.
+================================================================
+  Replace it? (Y/N) [N]:
+```
+
+- **N** (or just Enter): the program stops and your timesheet stays exactly
+  as it is.
+- **Y**: the program makes the timesheet again with the latest hours from the
+  timesheet app and overwrites the old file. Changes you made to it by hand
+  are lost, so copy the file somewhere else first if you want to keep them.
+  The old file is only replaced once the new one is complete: if anything
+  goes wrong on the way, for example the sign-in fails, it stays as it was.
+
 
 ### The quick check
 
@@ -383,6 +412,7 @@ powershell -ExecutionPolicy Bypass -File .\Start-Extractor.ps1 [options]
 | `-ResetCredentials`           | Asks for the username and password again                            |
 | `-NoOpenFolder`               | Does not open the folder with the finished timesheet at the end     |
 | `-SkipUpdateCheck`            | Does not look for a newer version this time                         |
+| `-ReplaceExisting`            | Overwrites an existing timesheet for the period without asking      |
 | `-DebugLog`                   | Writes a detailed log of every step (see Troubleshooting)           |
 
 `Create Timesheet (detailed log).cmd` is a shortcut for running with `-DebugLog`.

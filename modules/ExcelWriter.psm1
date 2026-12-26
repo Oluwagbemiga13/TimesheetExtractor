@@ -317,12 +317,15 @@ function Write-TimesheetExcel
 
     $outputPath = Get-TimesheetOutputPath -TemplatePath $TemplatePath -Period $Period -OutputFolder $outputFolder
     Test-FileUnlocked -Path $outputPath
-    Copy-Item -LiteralPath $TemplatePath -Destination $outputPath -Force
+    # The new timesheet is written to a temporary file next to it first. An existing timesheet
+    # is only replaced once the new one is complete, so a failure halfway leaves it as it was.
+    $workPath = Join-Path (Split-Path -Path $outputPath -Parent) ("~writing " + (Split-Path -Path $outputPath -Leaf))
+    Copy-Item -LiteralPath $TemplatePath -Destination $workPath -Force
     # A read-only template would give a read-only copy that cannot be saved.
-    (Get-Item -LiteralPath $outputPath).IsReadOnly = $false
-    Write-Log -Message "Copied template to $outputPath" -Level "DEBUG"
+    (Get-Item -LiteralPath $workPath).IsReadOnly = $false
+    Write-Log -Message "Copied template to $workPath" -Level "DEBUG"
 
-    $package = Open-ExcelPackage -Path $outputPath
+    $package = Open-ExcelPackage -Path $workPath
     $saved = $false
     try
     {
@@ -419,11 +422,55 @@ function Write-TimesheetExcel
         if (-not $saved)
         {
             Close-ExcelPackage -ExcelPackage $package -NoSave
+            Remove-Item -LiteralPath $workPath -Force -ErrorAction SilentlyContinue
         }
     }
 
+    # Replace the old timesheet (if any) with the finished one in one step.
+    Move-Item -LiteralPath $workPath -Destination $outputPath -Force
     Write-Log -Message "Wrote $( $Rows.Count ) row(s) to $outputPath" -Level "INFO"
     return $outputPath
+}
+
+function Get-ExistingTimesheet
+{
+    <#
+    .SYNOPSIS
+    Returns the finished timesheet for this pay period if it already exists, else $null.
+
+    .PARAMETER TemplatePath
+    The user's template.
+
+    .PARAMETER Period
+    Object from Get-PayPeriod.
+
+    .PARAMETER Config
+    The "excel" section of config.json (optional).
+
+    .OUTPUTS
+    System.IO.FileInfo or $null.
+    #>
+    param (
+        [Parameter(Mandatory = $true)]
+        [string]$TemplatePath,
+
+        [Parameter(Mandatory = $true)]
+        $Period,
+
+        [Parameter(Mandatory = $false)]
+        $Config
+    )
+    $outputFolder = "timesheets"
+    if ($Config -and $Config.outputFolder)
+    {
+        $outputFolder = $Config.outputFolder
+    }
+    $path = Get-TimesheetOutputPath -TemplatePath $TemplatePath -Period $Period -OutputFolder $outputFolder
+    if (Test-Path -LiteralPath $path -PathType Leaf)
+    {
+        return (Get-Item -LiteralPath $path)
+    }
+    return $null
 }
 
 function Test-TimesheetTemplate
@@ -501,5 +548,6 @@ function Test-TimesheetTemplate
 # Only these functions are visible to code that imports this module; the rest are helpers.
 Export-ModuleMember -Function @(
     'Write-TimesheetExcel',
-    'Test-TimesheetTemplate'
+    'Test-TimesheetTemplate',
+    'Get-ExistingTimesheet'
 )
