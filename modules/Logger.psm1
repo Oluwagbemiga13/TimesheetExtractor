@@ -103,6 +103,71 @@ class Log
 }
 
 
+function Get-LogSizeSetting
+{
+    <#
+    .SYNOPSIS
+    Reads one log size setting (in MB) from config.json, then config.json.example.
+
+    .DESCRIPTION
+    Looks for logging.<Name> in config.json. If it is not there (an older
+    config.json), the value from config.json.example is used, and if that is
+    missing too, the built-in default. Fractions are allowed, written with a
+    point or a comma, as a number (0.25) or as text ("0,25").
+    A value that is not a positive number is ignored with a warning.
+
+    .PARAMETER Name
+    maxSizeMB or keepSizeMB.
+
+    .PARAMETER Default
+    Value used when neither file has a valid one.
+
+    .OUTPUTS
+    System.Double
+    #>
+    param (
+        [string]$Name,
+        [double]$Default
+    )
+
+    $sources = @(
+        @{ Label = "config.json"; Logging = $script:config.logging }
+    )
+    $examplePath = Resolve-ProjectPath -Path (Join-Path "config" "config.json.example")
+    if (Test-Path -LiteralPath $examplePath)
+    {
+        try
+        {
+            $example = Get-Content -LiteralPath $examplePath -Raw -Encoding UTF8 | ConvertFrom-Json
+            $sources += @{ Label = "config.json.example"; Logging = $example.logging }
+        }
+        catch
+        {
+            Write-Verbose "Could not read $( $examplePath ): $( $_.Exception.Message )"
+        }
+    }
+
+    foreach ($source in $sources)
+    {
+        $logging = $source.Logging
+        if (-not $logging -or -not $logging.PSObject.Properties[$Name])
+        {
+            continue
+        }
+        # Parse with the invariant culture, so "0.25" means the same on every computer,
+        # and accept a decimal comma as well.
+        $text = ([string]$logging.$Name).Trim().Replace(',', '.')
+        $value = 0.0
+        $ok = [double]::TryParse($text, [System.Globalization.NumberStyles]::Float, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$value)
+        if ($ok -and $value -gt 0)
+        {
+            return $value
+        }
+        Write-Log -Message "logging.$Name in $( $source.Label ) is not a positive number ('$( $logging.$Name )'); ignoring it." -Level "WARN"
+    }
+    return $Default
+}
+
 function Limit-LogFileSize
 {
     <#
@@ -121,10 +186,10 @@ function Limit-LogFileSize
     Full path of the log file.
 
     .PARAMETER MaxBytes
-    Size above which the file is shortened. Default 5 MB.
+    Size above which the file is shortened. Default 1 MB.
 
     .PARAMETER KeepBytes
-    How much of the end of the file to keep. Default 1 MB.
+    How much of the end of the file to keep. Default 0.25 MB.
 
     .OUTPUTS
     System.Boolean - $true when the file was shortened.
@@ -135,8 +200,8 @@ function Limit-LogFileSize
     param (
         [Parameter(Mandatory = $true)]
         [string]$Path,
-        [long]$MaxBytes = 5MB,
-        [long]$KeepBytes = 1MB
+        [long]$MaxBytes = 1MB,
+        [long]$KeepBytes = 256KB
     )
 
     $file = [System.IO.FileInfo]::new($Path)
@@ -240,15 +305,12 @@ function New-Logger
     {
         # Once per run, at start: keep the log from growing without end.
         $script:LogSizeChecked = $true
-        $maxMB = 5
-        $keepMB = 1
-        if ($script:config.logging.PSObject.Properties['maxSizeMB'] -and $script:config.logging.maxSizeMB)
+        $maxMB = Get-LogSizeSetting -Name "maxSizeMB" -Default 1
+        $keepMB = Get-LogSizeSetting -Name "keepSizeMB" -Default 0.25
+        if ($keepMB -ge $maxMB)
         {
-            $maxMB = [double]$script:config.logging.maxSizeMB
-        }
-        if ($script:config.logging.PSObject.Properties['keepSizeMB'] -and $script:config.logging.keepSizeMB)
-        {
-            $keepMB = [double]$script:config.logging.keepSizeMB
+            Write-Log -Message "logging.keepSizeMB ($keepMB) must be smaller than logging.maxSizeMB ($maxMB); keeping a quarter of it instead." -Level "WARN"
+            $keepMB = $maxMB / 4
         }
         try
         {

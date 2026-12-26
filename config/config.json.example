@@ -27,7 +27,7 @@
     "level": "INFO",
     "file": "./logs/timesheet.log",
     "console": true,
-    "maxSizeMB": 5,
-    "keepSizeMB": 1
+    "maxSizeMB": 1,
+    "keepSizeMB": 0.25
   }
 }

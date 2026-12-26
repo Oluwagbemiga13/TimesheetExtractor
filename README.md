@@ -330,7 +330,7 @@ with Notepad. Most people never need to change it.
 | `excel.outputFolder`             | Folder for finished timesheets (`timesheets`)                           |
 | `excel.sheet`, `excel.firstRow`, `excel.lastRow` | Where in the spreadsheet the entries go                 |
 | `logging.level`                  | `INFO` for normal use, `DEBUG` for a detailed log                       |
-| `logging.maxSizeMB`, `logging.keepSizeMB` | When the log file is bigger than `maxSizeMB` (5) at start, only its newest `keepSizeMB` (1) are kept |
+| `logging.maxSizeMB`, `logging.keepSizeMB` | When the log file is bigger than `maxSizeMB` (default `1`) at start, only its newest `keepSizeMB` (default `0.25`) are kept. Fractions are allowed. If they are missing from `config.json`, the values in `config.json.example` are used |
 
 Your personal choices (which spreadsheet you use) are kept separately in
 `config\user-settings.json`.
