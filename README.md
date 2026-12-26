@@ -241,6 +241,32 @@ reached, the check is skipped without a message.
 The previous version's files are kept in the `backup` folder (the last three
 updates), in case they are ever needed.
 
+**If you downloaded the program with Git** (developers), it is not replaced
+from the ZIP. Instead an orange notice offers three choices:
+
+```
+================================================================
+  A NEW VERSION IS AVAILABLE: 1.1.0 (this folder has 1.0.0).
+  What's new: Shows total hours at the end.
+
+  This folder is a Git checkout, so it is updated with git pull.
+
+    1) Update now (git pull)
+    2) Continue with the current version
+    3) Quit
+================================================================
+  Choice [1]:
+```
+
+Choice 1 runs `git pull --ff-only`, which only moves your folder forward to
+the version on GitHub and never merges or overwrites your own work. It is not
+done, and nothing is changed, when Git is not installed, another branch than
+`main` is checked out, you have uncommitted changes to tracked files, your
+branch has commits that are not on GitHub, or GitHub asks you to sign in. The
+program then says why, shows the commands to run by hand, and asks whether to
+continue with the current version. After a successful pull, the new version
+starts by itself.
+
 **Updating by hand.** If the automatic update is not possible, for example on
 a computer that blocks GitHub, download and unzip the new version as in
 Step 1 and 2 above. Then copy `config\user-settings.json` and, on Windows,
@@ -566,8 +592,18 @@ in `modules` and `lib` that the new version no longer has are moved away too.
 User files (`config.json`, `secret.json`, `user-settings.json`, `timesheets`,
 `logs`, `backup`) are never touched. If any step fails, every file is moved
 back. The `.command` files get their executable bit set again on a Mac. A
-folder with a `.git` folder is never updated, so your own working copy is
-safe; update it with Git as usual.
+folder with a `.git` folder is never updated from the ZIP; it gets the orange
+notice and, if chosen, `git pull --ff-only` instead (see
+[Updating to a newer version](#updating-to-a-newer-version)). Every check
+writes one `Update check: ...` line to the log with its result, or why it was
+skipped (turned off, no `version.json`, GitHub not reachable).
+
+To test the update in your own clone, edit `version.json` locally and you will
+see the notice, but choice 1 will refuse because of that local change, which
+is the safe behaviour. To test a real pull, make a separate test clone, move
+it back one commit there (`git reset --hard HEAD~1`, which discards that
+clone's newest commit, so never do it in your working folder) and leave
+`version.json` untouched.
 - Operating system differences are handled in one place where possible:
   `Get-Platform` (in `Paths.psm1`) returns `Windows`, `MacOS` or `Linux`. On
   macOS the login is kept in

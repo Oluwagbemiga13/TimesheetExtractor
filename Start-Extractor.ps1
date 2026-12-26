@@ -194,7 +194,17 @@ try
     {
         Write-Log -Message "Program version $( $version.version )" -Level "INFO"
     }
-    if (-not $SkipUpdateCheck -and (Invoke-UpdateCheck -Config $config))
+    $updateResult = "None"
+    if (-not $SkipUpdateCheck)
+    {
+        $updateResult = Invoke-UpdateCheck -Config $config
+    }
+    if ($updateResult -eq "Quit")
+    {
+        Write-Log -Message "=== Stopped at the user's request ===" -Level "INFO"
+        exit 0
+    }
+    if ($updateResult -eq "Updated")
     {
         $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'Start-Extractor.ps1'), '-SkipUpdateCheck')
         foreach ($name in $PSBoundParameters.Keys)

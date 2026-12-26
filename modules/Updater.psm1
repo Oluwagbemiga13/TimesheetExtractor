@@ -9,8 +9,9 @@
 # and they are skipped even if they were).
 #
 # Nothing about the user is sent: the check is a plain download of a public file.
-# A folder that is a Git checkout (has a .git folder) is never updated, so a developer's
-# working copy is safe.
+# A folder that is a Git checkout (has a .git folder) is never overwritten from the ZIP: the
+# developer is told in orange and may let the program run "git pull --ff-only", which never
+# merges or overwrites local work.
 #
 # Works on Windows PowerShell 5.1 and PowerShell 7, on Windows and macOS.
 
@@ -99,7 +100,7 @@ function Get-RemoteVersionInfo
     catch
     {
         # Offline, blocked, slow or a bad file: never bother the user with it.
-        Write-Log -Message "Update check skipped ($url): $( $_.Exception.Message )" -Level "DEBUG"
+        Write-Log -Message "Update check: skipped, could not read $( $url ): $( $_.Exception.Message )" -Level "INFO"
         return $null
     }
     finally
@@ -368,6 +369,129 @@ function Remove-OldBackup
     }
 }
 
+function Write-Notice
+{
+    # A framed notice in orange (dark yellow; consoles have no orange) for developers.
+    param ([string[]]$Lines)
+    $line = "=" * 64
+    Write-Host ""
+    Write-Host $line -ForegroundColor DarkYellow
+    foreach ($text in $Lines)
+    {
+        Write-Host "  $text" -ForegroundColor Yellow
+    }
+    Write-Host $line -ForegroundColor DarkYellow
+}
+
+function Invoke-GitUpdate
+{
+    <#
+    .SYNOPSIS
+    Updates a Git checkout with "git pull --ff-only", only when that is safe.
+
+    .DESCRIPTION
+    Never merges, rebases or overwrites local work. Refuses (and changes nothing)
+    when Git is missing, a different branch is checked out, there are
+    uncommitted changes to tracked files, or the pull cannot fast-forward.
+
+    .OUTPUTS
+    PSCustomObject with Success (bool) and Reason (string, plain words).
+    #>
+    param (
+        [string]$Root,
+        [string]$Branch
+    )
+
+    if (-not (Get-Command -Name git -CommandType Application -ErrorAction SilentlyContinue))
+    {
+        return [PSCustomObject]@{ Success = $false; Reason = "Git is not installed, or not on the PATH." }
+    }
+
+    # (No "| Select-Object -First 1" on git: it stops git early and makes its exit code fail.)
+    $output = @(& git -C $Root rev-parse --abbrev-ref HEAD 2>&1)
+    if ($LASTEXITCODE -ne 0)
+    {
+        return [PSCustomObject]@{ Success = $false; Reason = "Git could not read this folder: $( $output -join ' ' )" }
+    }
+    $current = ([string]$output[0]).Trim()
+    if ($current -ne $Branch)
+    {
+        return [PSCustomObject]@{ Success = $false; Reason = "Branch '$current' is checked out; updates come from '$Branch'." }
+    }
+
+    # Uncommitted changes to tracked files would mix with the update: refuse.
+    $changes = @(& git -C $Root status --porcelain --untracked-files=no 2>&1)
+    if ($LASTEXITCODE -ne 0)
+    {
+        return [PSCustomObject]@{ Success = $false; Reason = "Git could not read this folder: $( $changes -join ' ' )" }
+    }
+    if ($changes.Count -gt 0)
+    {
+        $names = @($changes | Select-Object -First 5 | ForEach-Object { ([string]$_).Substring(3) }) -join ', '
+        if ($changes.Count -gt 5)
+        {
+            $names += " and $( $changes.Count - 5 ) more"
+        }
+        return [PSCustomObject]@{ Success = $false; Reason = "You have changes that are not committed: $names. Commit or stash them first." }
+    }
+
+    # Fast-forward only: Git refuses rather than merging. No password prompts: a remote that
+    # needs signing in fails at once instead of waiting for input.
+    $previousPrompt = $env:GIT_TERMINAL_PROMPT
+    $env:GIT_TERMINAL_PROMPT = '0'
+    try
+    {
+        $output = @(& git -C $Root pull --ff-only 2>&1 | ForEach-Object { [string]$_ })
+        $exit = $LASTEXITCODE
+    }
+    finally
+    {
+        $env:GIT_TERMINAL_PROMPT = $previousPrompt
+    }
+    Write-Log -Message "git pull --ff-only (exit $exit): $( $output -join ' | ' )" -Level "DEBUG"
+    if ($exit -eq 0)
+    {
+        return [PSCustomObject]@{ Success = $true; Reason = "" }
+    }
+
+    $text = $output -join ' '
+    $reason = switch -Regex ($text)
+    {
+        'fast-forward|diverg' { "Your branch has commits that are not on GitHub (it has diverged), so it cannot simply move forward."; break }
+        'would be overwritten|untracked working tree' { "Files in the folder that Git does not track would be overwritten by the update."; break }
+        'Authentication|could not read Username|Permission denied|terminal prompts disabled' { "Git needs you to sign in to GitHub."; break }
+        'Could not resolve host|unable to access|Connection|timed out' { "Git could not reach GitHub."; break }
+        'no tracking information|no such ref' { "This branch is not connected to the branch on GitHub."; break }
+        default { "git pull failed: $( @($output | Where-Object { $_ } | Select-Object -First 1) )"; break }
+    }
+    return [PSCustomObject]@{ Success = $false; Reason = $reason }
+}
+
+function Read-UpdateChoice
+{
+    # Menu for a Git checkout: 1 = git pull, 2 = continue, 3 = quit.
+    $answer = "2"
+    try
+    {
+        $answer = Read-Host "  Choice [1]"
+    }
+    catch
+    {
+        Write-Log -Message "Cannot ask about the update here (non-interactive run)." -Level "DEBUG"
+        return "2"
+    }
+    if ($null -eq $answer)
+    {
+        return "2"
+    }
+    $answer = ([string]$answer).Trim()
+    if (-not $answer)
+    {
+        return "1"
+    }
+    return $answer
+}
+
 function Invoke-UpdateCheck
 {
     <#
@@ -375,16 +499,20 @@ function Invoke-UpdateCheck
     Checks GitHub for a newer version and, if the user agrees, installs it.
 
     .DESCRIPTION
-    Silent when the check is turned off (update.checkAtStart = false), when the
-    folder is a Git checkout, when version.json is missing, or when GitHub cannot
-    be reached within a few seconds. Asks "Update now? (Y/N)" when a newer version
-    exists. A failed update is reported and the current version keeps running.
+    Silent when the check is turned off (update.checkAtStart = false), when
+    version.json is missing, or when GitHub cannot be reached within a few
+    seconds. Every outcome is written to the log.
+    In a normal copy it asks "Update now? (Y/N)" and installs the ZIP from GitHub.
+    In a Git checkout (a developer's folder) it shows an orange notice with three
+    choices: update now with "git pull --ff-only", continue with the current
+    version, or quit. A pull that is not safe is not done (see Invoke-GitUpdate).
 
     .PARAMETER Config
     The configuration from Import-Config.
 
     .OUTPUTS
-    System.Boolean - $true when a new version was installed (start it again).
+    System.String - "Updated" (start the new version), "Quit" (the user chose to
+    stop) or "None" (carry on).
     #>
     param (
         $Config
@@ -393,20 +521,15 @@ function Invoke-UpdateCheck
     if ($Config -and $Config.PSObject.Properties['update'] -and $Config.update -and
         $Config.update.PSObject.Properties['checkAtStart'] -and $Config.update.checkAtStart -eq $false)
     {
-        Write-Log -Message "Update check is turned off (update.checkAtStart)." -Level "DEBUG"
-        return $false
+        Write-Log -Message "Update check: skipped, turned off in config.json (update.checkAtStart)." -Level "INFO"
+        return "None"
     }
     $root = Get-ProjectRoot
-    if (Test-Path -LiteralPath (Join-Path $root '.git'))
-    {
-        Write-Log -Message "Git checkout: the update check is skipped, update with Git instead." -Level "DEBUG"
-        return $false
-    }
     $local = Get-VersionInfo
     if (-not $local -or -not $local.repository -or -not $local.branch)
     {
-        Write-Log -Message "No usable version.json; update check skipped." -Level "DEBUG"
-        return $false
+        Write-Log -Message "Update check: skipped, version.json is missing or incomplete." -Level "INFO"
+        return "None"
     }
 
     $timeoutSec = 3
@@ -416,10 +539,87 @@ function Invoke-UpdateCheck
         $timeoutSec = [int]$Config.update.timeoutSec
     }
     $remote = Get-RemoteVersionInfo -Repository $local.repository -Branch $local.branch -TimeoutSec $timeoutSec
-    if (-not $remote -or [version]$remote.version -le [version]$local.version)
+    if (-not $remote)
     {
-        Write-Log -Message "Program version $( $local.version ) is up to date." -Level "DEBUG"
-        return $false
+        # Get-RemoteVersionInfo has logged why.
+        return "None"
+    }
+    if ([version]$remote.version -le [version]$local.version)
+    {
+        Write-Log -Message "Update check: version $( $local.version ) is up to date (GitHub has $( $remote.version ))." -Level "INFO"
+        return "None"
+    }
+    Write-Log -Message "Update check: version $( $remote.version ) is available, this is $( $local.version )." -Level "INFO"
+
+    $isGit = Test-Path -LiteralPath (Join-Path $root '.git')
+    if ($isGit)
+    {
+        $lines = @(
+            "A NEW VERSION IS AVAILABLE: $( $remote.version ) (this folder has $( $local.version ))."
+        )
+        if ($remote.notes)
+        {
+            $lines += "What's new: $( $remote.notes )"
+        }
+        $lines += @(
+            "",
+            "This folder is a Git checkout, so it is updated with git pull.",
+            "",
+            "  1) Update now (git pull)",
+            "  2) Continue with the current version",
+            "  3) Quit"
+        )
+        Write-Notice -Lines $lines
+        $choice = Read-UpdateChoice
+        switch ($choice)
+        {
+            '1'
+            {
+                Write-Host "  Running git pull --ff-only ..."
+                $result = Invoke-GitUpdate -Root $root -Branch ([string]$local.branch)
+                if ($result.Success)
+                {
+                    Write-Log -Message "Update check: updated with git pull to $( $remote.version )." -Level "INFO"
+                    Write-Host "  Updated with git pull." -ForegroundColor Green
+                    Write-Host ""
+                    return "Updated"
+                }
+                Write-Log -Message "Update check: git pull not done: $( $result.Reason )" -Level "WARN" -NoConsole
+                Write-Notice -Lines @(
+                    "The update was not done, nothing was changed:",
+                    $result.Reason,
+                    "",
+                    "To update by hand, run:",
+                    "  cd `"$root`"",
+                    "  git pull"
+                )
+                $again = $null
+                try
+                {
+                    $again = Read-Host "  Continue with the current version? (Y/N) [Y]"
+                }
+                catch
+                {
+                    $again = "y"
+                }
+                if ($null -ne $again -and ([string]$again).Trim() -match '^(n|no)$')
+                {
+                    Write-Log -Message "Update check: user quit after a failed git pull." -Level "INFO"
+                    return "Quit"
+                }
+                return "None"
+            }
+            '3'
+            {
+                Write-Log -Message "Update check: user chose to quit." -Level "INFO"
+                return "Quit"
+            }
+            default
+            {
+                Write-Log -Message "Update check: user continued with $( $local.version )." -Level "INFO"
+                return "None"
+            }
+        }
     }
 
     Write-Host ""
@@ -439,8 +639,8 @@ function Invoke-UpdateCheck
     }
     if ($answer -notmatch '^\s*(y|yes)\s*$')
     {
-        Write-Log -Message "Update to $( $remote.version ) declined; running $( $local.version )." -Level "INFO"
-        return $false
+        Write-Log -Message "Update check: update to $( $remote.version ) declined; running $( $local.version )." -Level "INFO"
+        return "None"
     }
 
     Write-Host "  Downloading and installing version $( $remote.version )..."
@@ -450,17 +650,17 @@ function Invoke-UpdateCheck
     }
     catch
     {
-        Write-Log -Message "Update failed: $( $_.Exception.Message )" -Level "WARN" -NoConsole
+        Write-Log -Message "Update check: update failed: $( $_.Exception.Message )" -Level "WARN" -NoConsole
         Write-Host ""
         Write-Host "  The update did not work, so nothing was changed:" -ForegroundColor Yellow
         Write-Host "  $( $_.Exception.Message )" -ForegroundColor Yellow
         Write-Host "  The program continues with your current version. It will offer the update again next time."
         Write-Host ""
-        return $false
+        return "None"
     }
     Write-Host "  Updated to version $( $remote.version ). Your settings, login and timesheets were kept." -ForegroundColor Green
     Write-Host ""
-    return $true
+    return "Updated"
 }
 
 # Only these functions are visible to code that imports this module; the rest are helpers.
